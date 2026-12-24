@@ -58,14 +58,17 @@ const toIsoDateTime = s => {
 const toIsoDate = s => toIsoDateTime(s).slice(0, 10);
 const p2 = n => String(n).padStart(2, "0");
 
+const dedupe = notes => { const seen = new Set(); return notes.filter(n => { const k = [slug(n.recipe), n.cooked, n.text].join("|"); if (seen.has(k)) return false; seen.add(k); return true; }); };
 const fetchCsv = async url => { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return parseCsv(await r.text()); };
 
 const load = async () => {
   if (CFG.recipesCsv) {
     try {
-      const [rRows, nRows] = await Promise.all([fetchCsv(CFG.recipesCsv), CFG.notesCsv ? fetchCsv(CFG.notesCsv) : Promise.resolve([])]);
+      // notesCsv can be one link or a list (the Notes tab and the form's answers tab). A list is merged.
+      const noteUrls = [].concat(CFG.notesCsv || []).filter(Boolean);
+      const [rRows, ...nSets] = await Promise.all([fetchCsv(CFG.recipesCsv), ...noteUrls.map(u => fetchCsv(u).catch(() => []))]);
       const recipes = rRows.map(recipeFromRow).filter(r => r.title);
-      if (recipes.length) { RECIPES = recipes; NOTES = nRows.map(noteFromRow).filter(n => n.text); fromSheet = true; return; }
+      if (recipes.length) { RECIPES = recipes; NOTES = dedupe(nSets.flat().map(noteFromRow).filter(n => n.text)); fromSheet = true; return; }
     } catch (e) { /* fall back to the copy in the repo */ }
   }
   const data = await (await fetch("data/recipes.json", { cache: "no-store" })).json();
@@ -78,8 +81,8 @@ const thisYear = new Date().getFullYear();
 const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); if (!m) return ""; const d = new Date(+m[1], +m[2] - 1, +m[3]);
   return d.toLocaleDateString(loc, { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === thisYear ? undefined : "numeric" }); };
 const clock = s => { const m = /T(\d{2}):(\d{2})/.exec(s || ""); return m ? new Date(2000, 0, 1, +m[1], +m[2]).toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" }) : ""; };
-// A note belongs to a recipe when its Recipe answer is the recipe's title or id.
-const notesOf = r => NOTES.filter(n => { const k = String(n.recipe || "").trim().toLowerCase(); return k === r.id.toLowerCase() || k === String(r.title).toLowerCase(); })
+// A note belongs to a recipe when its Recipe answer is the recipe's name or id. "Chex Mix" also matches "Homemade Chex Mix" (id chex-mix).
+const notesOf = r => NOTES.filter(n => { const k = slug(n.recipe); return !!k && (k === slug(r.id) || k === slug(r.title)); })
   .sort((a, b) => String(b.cooked || b.added).localeCompare(String(a.cooked || a.added)));
 const metaOf = r => { const c = notesOf(r).find(n => n.cooked)?.cooked, n = notesOf(r).length;
   return (c ? "Last cooked " + day(c) : "Not cooked yet") + (n ? " · " + n + (n === 1 ? " note" : " notes") : ""); };
@@ -119,7 +122,7 @@ const detail = r => {
     <h3>Cooking notes</h3>
     ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : "Note"}</p><p>${esc(n.text)}</p><p class="by">${n.name ? esc(n.name) + " · " : ""}${n.added ? "Added " + esc(day(n.added)) : ""}</p></div>`).join("")
       : `<p class="empty">No cooking notes yet.</p>`}
-    ${link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form. Your note shows up here within a few minutes.</p>` : ""}`;
+    ${link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
 };
 
 const current = () => RECIPES.find(x => x.id === decodeURIComponent(location.hash.slice(1)));

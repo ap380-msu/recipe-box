@@ -43,10 +43,10 @@ Make it from the sheet (Tools > Create a new form) so its answers land in the sh
 3. **Date cooked** (date, with time turned on)
 4. **Your name** (short answer)
 
-Google puts the answers in a new tab. Move the existing rows from **Notes** into it, delete the old **Notes** tab and rename the new one **Notes**. Then get a pre-filled link (three dots > Get pre-filled link, pick any recipe, Get link): the `entry.` number before the recipe name is `formRecipeField` in `config.js`.
+Google puts the answers in a new tab, **Form Responses 1**. The site reads both note tabs and merges them, so nothing has to be moved: publish each tab and put both links in `notesCsv` as a list. A Recipe answer like "Chex Mix" matches the recipe "Homemade Chex Mix" (ID `chex-mix`). Then get a pre-filled link (three dots > Get pre-filled link, pick any recipe, Get link): the `entry.` number before the recipe name is `formRecipeField` in `config.js`.
 
 ## Turning on the sheet
 
-In the sheet: File > Share > Publish to web. Publish the **Recipes** tab as CSV and copy the link into `recipesCsv`; do the same for the **Notes** tab and `notesCsv`. Put the form's `/viewform` link in `formUrl`. Published links are public, so keep only recipes and cooking notes in that sheet.
+In the sheet: File > Share > Publish to web. Publish the **Recipes** tab as CSV and copy the link into `recipesCsv`; do the same for the **Notes** and **Form Responses 1** tabs and put both links in `notesCsv`, like `["…", "…"]`. Put the form's `/viewform` link in `formUrl`. Published links are public, so keep only recipes and cooking notes in that sheet.
 
 Google refreshes published CSV every few minutes, so a new note can take a little while to show.
