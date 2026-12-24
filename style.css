@@ -36,5 +36,12 @@ h3{font:700 23px/32px Kalam,cursive;margin:32px 0 0;color:var(--head)}
 .addnote{display:inline-flex;align-items:center;min-height:44px;margin-top:16px;padding:0 18px;background:var(--box);color:#fff;text-decoration:none;font:600 15px Inter,system-ui,sans-serif}
 .small{color:var(--soft);font:14px/1.5 Inter,system-ui,sans-serif;margin:8px 0 0}
 .tip{color:#fff;opacity:.9;font:14px/1.5 Inter,system-ui,sans-serif;margin:22px 0 0;text-align:center}
+.addbtn{display:inline-flex;align-items:center;min-height:44px;margin-top:14px;padding:0 20px;background:var(--card);color:var(--head);text-decoration:none;border-radius:22px;font:600 15px Inter,system-ui,sans-serif}
+.addbtn:focus-visible{outline:3px solid #fff;outline-offset:2px}
+#addform label{display:block;font-weight:700;margin-top:10px}
+#addform input,#addform textarea{display:block;width:100%;font:17px/1.4 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;background:light-dark(#FFFDF6,#22201A);color:var(--ink)}
+#addform .extra{margin-top:18px}
+#addform summary{font-weight:700;color:var(--head);cursor:pointer;min-height:44px;line-height:44px}
+#addform button:disabled{opacity:.6}
 [hidden]{display:none!important}
 @media print{body{background:#fff}.back,.addnote,.small,.top .tin{display:none}.paper{background-image:none}}

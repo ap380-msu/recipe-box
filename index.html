@@ -22,6 +22,7 @@
       <img class="tin" src="img/tin.jpg" width="640" height="640" alt="A painted enamel recipe tin with the word Recipes over a lake and meadow">
       <h1>Family Recipe Box</h1>
       <p id="count">Loading recipes…</p>
+      <a class="addbtn" id="addbtn" href="#add" hidden>+ Add a recipe</a>
     </header>
     <div class="list" id="list"></div>
     <p class="tip" id="tip"></p>
@@ -29,6 +30,20 @@
   <section id="detail" hidden>
     <a class="back" href="#">‹ All recipes</a>
     <article class="card"><div class="tab" id="dtab"></div><div class="paper sheet" id="sheet"></div></article>
+  </section>
+  <section id="add" hidden>
+    <a class="back" href="#">‹ All recipes</a>
+    <article class="card"><div class="tab">New card</div><div class="paper sheet">
+      <h2>Add a recipe</h2>
+      <p class="small">Boxes with * are needed. Everything else is optional.</p>
+      <form id="addform" method="post" target="rb_sink">
+        <div id="fields"></div>
+        <details class="extra"><summary>Second batch (optional)</summary><div id="extrafields"></div></details>
+        <button class="addnote" type="submit" id="addsend">Add recipe</button>
+        <p class="small" id="addmsg" role="status"></p>
+      </form>
+      <iframe name="rb_sink" id="rb_sink" title="Form answer" hidden></iframe>
+    </div></article>
   </section>
 </div>
 <script src="config.js"></script>

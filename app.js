@@ -113,6 +113,7 @@ const home = () => {
   $("list").innerHTML = list.length ? list.map(r => `<a class="item" href="#${esc(r.id)}"><div class="tab">${esc(r.title.charAt(0).toUpperCase())}</div><div class="paper"><h2>${esc(r.title)}</h2><p class="meta">${esc(blurbOf(r)) || esc(metaOf(r))}</p></div></a>`).join("")
     : `<div class="item"><div class="tab">Empty</div><div class="paper"><h2>No recipes yet</h2></div></div>`;
   $("tip").textContent = safeUrl(CFG.formUrl) ? "Cooked something? Open its card and add a cooking note." : "";
+  $("addbtn").hidden = !canAdd();
 };
 
 const detail = r => {
@@ -134,8 +135,47 @@ const detail = r => {
     ${link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
 };
 
+// ---------- Adding a recipe (sent to the recipe Google Form) ----------
+const ADD_FIELDS = [
+  ["name", "Name", { required: true }], ["blurb", "Short description", { max: 60, hint: "60 letters at most" }],
+  ["source", "Source", { hint: "Grandma's card, a cookbook, a website" }], ["source_url", "Source link", { hint: "https://…", type: "url" }],
+  ["oven", "Oven", { hint: "350°F" }], ["time", "Time", { hint: "45 min" }], ["serves", "Serves"], ["makes", "Makes"],
+  ["ingredients", "Ingredients", { required: true, long: true, hint: "One per line, like 2 cups | flour" }],
+  ["steps", "Steps", { required: true, long: true, hint: "One step per line" }], ["card_note", "Card note", { long: true }],
+  ["extra_title", "Batch title", { hint: "Double batch", extra: true }], ["extra_ingredients", "Batch ingredients", { long: true, extra: true }],
+  ["extra_steps", "Batch steps", { long: true, extra: true }],
+];
+const canAdd = () => safeUrl(CFG.recipeFormUrl) && CFG.recipeFormFields && CFG.recipeFormFields.name;
+let addBuilt = false, addSending = false;
+const buildAdd = () => {
+  if (addBuilt) return; addBuilt = true;
+  const box = ([k, label, o = {}]) => { const name = CFG.recipeFormFields[k]; if (!name) return "";
+    const at = `id="f_${k}" name="${esc(name)}" ${o.required ? "required" : ""} ${o.max ? `maxlength="${o.max}"` : ""} placeholder="${esc(o.hint || "")}"`;
+    return `<label for="f_${k}">${esc(label)}${o.required ? " *" : ""}</label>` + (o.long ? `<textarea ${at} rows="5"></textarea>` : `<input ${at} type="${o.type || "text"}">`); };
+  $("fields").innerHTML = ADD_FIELDS.filter(f => !(f[2] || {}).extra).map(box).join("");
+  $("extrafields").innerHTML = ADD_FIELDS.filter(f => (f[2] || {}).extra).map(box).join("");
+  const form = $("addform");
+  form.action = CFG.recipeFormUrl.replace(/\/(viewform|formResponse)?$/, "") + "/formResponse";
+  form.addEventListener("submit", () => { addSending = true; $("addsend").disabled = true; $("addmsg").textContent = "Sending…"; });
+  // The form's answer lands in the hidden frame; when it loads, the recipe has been sent.
+  $("rb_sink").addEventListener("load", () => {
+    if (!addSending) return; addSending = false;
+    const name = $("f_name").value.trim();
+    form.reset(); $("addsend").disabled = false;
+    $("addmsg").textContent = `Added${name ? " " + name : ""}. It shows in the recipe list within a few minutes.`;
+  });
+};
+const addPage = () => {
+  document.title = "Add a recipe · Family Recipe Box";
+  buildAdd();
+};
+
 const current = () => RECIPES.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
-const route = () => { const r = current(); $("home").hidden = !!r; $("detail").hidden = !r; r ? detail(r) : home(); window.scrollTo(0, 0); };
+const route = () => {
+  const adding = location.hash === "#add" && canAdd(); const r = adding ? null : current();
+  $("home").hidden = !!r || adding; $("detail").hidden = !r; $("add").hidden = !adding;
+  adding ? addPage() : r ? detail(r) : home(); window.scrollTo(0, 0);
+};
 addEventListener("hashchange", route);
 load().then(route).catch(() => { $("count").textContent = "The recipes didn't load. Try again in a moment."; });
 })();
