@@ -29,7 +29,7 @@ const pick = (row, ...keys) => { for (const k of keys) { const hit = Object.keys
 // The Recipes tab can use plain headers (Name, Short description, ...) or the short ones (title, blurb, ...).
 const COLS = {
   id: ["id"], title: ["name", "title"], blurb: ["short description", "blurb"], source: ["source"], source_url: ["source link", "source_url"],
-  added: ["date added", "added"], oven: ["oven"], time: ["time"], serves: ["serves"], makes: ["makes"],
+  added: ["date added", "added", "timestamp"], oven: ["oven"], time: ["time"], serves: ["serves"], makes: ["makes"],
   ingredients: ["ingredients"], steps: ["steps"], card_note: ["card note", "card_note"],
   extra_title: ["batch title", "extra_title"], extra_ingredients: ["batch ingredients", "extra_ingredients"], extra_steps: ["batch steps", "extra_steps"],
 };
@@ -66,8 +66,16 @@ const load = async () => {
   // Notes come from every note tab that loads; the backup copy's notes are added only if a note tab failed.
   const noteUrls = [].concat(CFG.notesCsv || []).filter(Boolean);
   let backup = null; const getBackup = async () => backup || (backup = await (await fetch("data/recipes.json", { cache: "no-store" })).json());
-  let recipes = [];
-  if (CFG.recipesCsv) { try { recipes = (await fetchCsv(CFG.recipesCsv)).map(recipeFromRow).filter(r => r.title); } catch (e) { recipes = []; } }
+  // recipesCsv can be one link or a list (the Recipes tab and the recipe form's answers tab).
+  // If two rows share a name, the later one wins, so sending a recipe again through the form corrects it.
+  const recipeUrls = [].concat(CFG.recipesCsv || []).filter(Boolean);
+  const rSets = await Promise.all(recipeUrls.map(u => fetchCsv(u).catch(() => null)));
+  const byId = new Map();
+  const firstTab = rSets[0] ? rSets[0].map(recipeFromRow).filter(r => r.title) : [];
+  // If the Recipes tab can't be read, start from the backup copy and still add recipes from the form.
+  for (const r of (firstTab.length ? firstTab : ((await getBackup()).recipes || []))) byId.set(r.id, r);
+  for (const set of rSets.slice(1)) for (const r of (set || []).map(recipeFromRow).filter(r => r.title)) byId.set(r.id, r);
+  let recipes = [...byId.values()];
   const nSets = await Promise.all(noteUrls.map(u => fetchCsv(u).catch(() => null)));
   const sheetNotes = nSets.filter(Boolean).flat().map(noteFromRow).filter(n => n.text);
   if (recipes.length) fromSheet = true; else recipes = (await getBackup()).recipes || [];
