@@ -2,9 +2,13 @@
 // Leave a value as "" and the site uses data/recipes.json instead.
 window.RECIPE_BOX_CONFIG = {
   // Google Sheet > File > Share > Publish to web > pick the "Recipes" tab > Comma-separated values (.csv). Paste the link here.
-  recipesCsv: "",
+  // The Recipe Box sheet is published as a whole; each tab is picked by its gid (Recipes 0, Notes 1, Form Responses 1 1566245966).
+  recipesCsv: "https://docs.google.com/spreadsheets/d/e/2PACX-1vRA2busl4M4ouqE0d1KgdLyMFsQrWx7dPVc-vnRHwDh0_8XSkVh40tCkuZ7GPRIOjnQFGgNTJ1R-FQM/pub?single=true&output=csv&gid=0",
   // Same steps for the note tabs. One link, or a list like ["Notes tab link", "Form Responses 1 tab link"]; a list is merged.
-  notesCsv: "",
+  notesCsv: [
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRA2busl4M4ouqE0d1KgdLyMFsQrWx7dPVc-vnRHwDh0_8XSkVh40tCkuZ7GPRIOjnQFGgNTJ1R-FQM/pub?single=true&output=csv&gid=1",
+    "https://docs.google.com/spreadsheets/d/e/2PACX-1vRA2busl4M4ouqE0d1KgdLyMFsQrWx7dPVc-vnRHwDh0_8XSkVh40tCkuZ7GPRIOjnQFGgNTJ1R-FQM/pub?single=true&output=csv&gid=1566245966"
+  ],
   // The Google Form's link, ending in /viewform.
   formUrl: "https://docs.google.com/forms/d/e/1FAIpQLSd-DEj2RcyCROYOpDnm2_x4NGk0ZB9k4If9axH3uEBG1MJW4A/viewform",
   // The form's "Recipe" question id, like "entry.123456789" (Form > three dots > Get pre-filled link).

@@ -62,17 +62,18 @@ const dedupe = notes => { const seen = new Set(); return notes.filter(n => { con
 const fetchCsv = async url => { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return parseCsv(await r.text()); };
 
 const load = async () => {
-  if (CFG.recipesCsv) {
-    try {
-      // notesCsv can be one link or a list (the Notes tab and the form's answers tab). A list is merged.
-      const noteUrls = [].concat(CFG.notesCsv || []).filter(Boolean);
-      const [rRows, ...nSets] = await Promise.all([fetchCsv(CFG.recipesCsv), ...noteUrls.map(u => fetchCsv(u).catch(() => []))]);
-      const recipes = rRows.map(recipeFromRow).filter(r => r.title);
-      if (recipes.length) { RECIPES = recipes; NOTES = dedupe(nSets.flat().map(noteFromRow).filter(n => n.text)); fromSheet = true; return; }
-    } catch (e) { /* fall back to the copy in the repo */ }
-  }
-  const data = await (await fetch("data/recipes.json", { cache: "no-store" })).json();
-  RECIPES = data.recipes || []; NOTES = data.notes || [];
+  // Recipes come from the sheet's Recipes tab, or from data/recipes.json if that fails.
+  // Notes come from every note tab that loads; the backup copy's notes are added only if a note tab failed.
+  const noteUrls = [].concat(CFG.notesCsv || []).filter(Boolean);
+  let backup = null; const getBackup = async () => backup || (backup = await (await fetch("data/recipes.json", { cache: "no-store" })).json());
+  let recipes = [];
+  if (CFG.recipesCsv) { try { recipes = (await fetchCsv(CFG.recipesCsv)).map(recipeFromRow).filter(r => r.title); } catch (e) { recipes = []; } }
+  const nSets = await Promise.all(noteUrls.map(u => fetchCsv(u).catch(() => null)));
+  const sheetNotes = nSets.filter(Boolean).flat().map(noteFromRow).filter(n => n.text);
+  if (recipes.length) fromSheet = true; else recipes = (await getBackup()).recipes || [];
+  const allTabsLoaded = noteUrls.length && nSets.every(Boolean);
+  RECIPES = recipes;
+  NOTES = dedupe([...sheetNotes, ...(allTabsLoaded ? [] : ((await getBackup()).notes || []))]);
 };
 
 // ---------- Showing the recipes ----------
