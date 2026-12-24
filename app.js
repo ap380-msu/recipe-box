@@ -1,0 +1,121 @@
+(() => {
+const CFG = window.RECIPE_BOX_CONFIG || {};
+const $ = id => document.getElementById(id);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+const BLURB_MAX = 60;
+let RECIPES = [], NOTES = [], fromSheet = false;
+
+// ---------- Reading a published Google Sheet tab (CSV) ----------
+const parseCsv = text => {
+  const rows = []; let row = [], field = "", q = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (q) { if (c === '"') { if (text[i + 1] === '"') { field += '"'; i++; } else q = false; } else field += c; }
+    else if (c === '"') q = true;
+    else if (c === ",") { row.push(field); field = ""; }
+    else if (c === "\n" || c === "\r") { if (c === "\r" && text[i + 1] === "\n") i++; row.push(field); rows.push(row); row = []; field = ""; }
+    else field += c;
+  }
+  if (field !== "" || row.length) { row.push(field); rows.push(row); }
+  const head = (rows.shift() || []).map(h => h.trim().toLowerCase());
+  return rows.filter(r => r.some(v => v.trim())).map(r => Object.fromEntries(head.map((h, i) => [h, (r[i] ?? "").trim()])));
+};
+const lines = s => String(s || "").split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+// An ingredient line is "amount | item". A line with no "|" is shown as the item alone.
+const ingLines = s => lines(s).map(l => { const i = l.indexOf("|"); return i < 0 ? ["", l] : [l.slice(0, i).trim(), l.slice(i + 1).trim()]; });
+const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+const pick = (row, ...keys) => { for (const k of keys) { const hit = Object.keys(row).find(h => h === k || h.includes(k)); if (hit && row[hit]) return row[hit]; } return ""; };
+
+const recipeFromRow = r => ({
+  id: r.id || slug(r.title), title: r.title, blurb: r.blurb, source: r.source, source_url: r.source_url, added: toIsoDate(r.added),
+  oven: r.oven, time: r.time, serves: r.serves, makes: r.makes, card_note: r.card_note,
+  ingredients: ingLines(r.ingredients), steps: lines(r.steps),
+  extra_title: r.extra_title, extra_ingredients: ingLines(r.extra_ingredients), extra_steps: lines(r.extra_steps),
+});
+const noteFromRow = r => ({
+  recipe: pick(r, "recipe"), cooked: toIsoDateTime(pick(r, "when you cooked", "cooked")),
+  added: toIsoDate(pick(r, "timestamp", "added")), name: pick(r, "your name", "name"), text: pick(r, "how it went", "note"),
+});
+
+// Sheets writes dates like 12/24/2026 11:00:00, or 2026-12-24 11:00. Turn both into 2026-12-24T11:00.
+const toIsoDateTime = s => {
+  s = String(s || "").trim(); let m;
+  if ((m = /^(\d{4})-(\d{1,2})-(\d{1,2})(?:[T ](\d{1,2}):(\d{2}))?/.exec(s))) return `${m[1]}-${p2(m[2])}-${p2(m[3])}` + (m[4] ? `T${p2(m[4])}:${m[5]}` : "");
+  if ((m = /^(\d{1,2})\/(\d{1,2})\/(\d{4})(?:\s+(\d{1,2}):(\d{2})(?::\d{2})?\s*([AaPp][Mm])?)?/.exec(s))) {
+    let h = m[4] ? +m[4] : null; if (h !== null && m[6]) { const pm = /p/i.test(m[6]); if (pm && h < 12) h += 12; if (!pm && h === 12) h = 0; }
+    return `${m[3]}-${p2(m[1])}-${p2(m[2])}` + (h !== null ? `T${p2(h)}:${m[5]}` : "");
+  }
+  return "";
+};
+const toIsoDate = s => toIsoDateTime(s).slice(0, 10);
+const p2 = n => String(n).padStart(2, "0");
+
+const fetchCsv = async url => { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return parseCsv(await r.text()); };
+
+const load = async () => {
+  if (CFG.recipesCsv) {
+    try {
+      const [rRows, nRows] = await Promise.all([fetchCsv(CFG.recipesCsv), CFG.notesCsv ? fetchCsv(CFG.notesCsv) : Promise.resolve([])]);
+      const recipes = rRows.filter(r => r.title).map(recipeFromRow);
+      if (recipes.length) { RECIPES = recipes; NOTES = nRows.map(noteFromRow).filter(n => n.text); fromSheet = true; return; }
+    } catch (e) { /* fall back to the copy in the repo */ }
+  }
+  const data = await (await fetch("data/recipes.json", { cache: "no-store" })).json();
+  RECIPES = data.recipes || []; NOTES = data.notes || [];
+};
+
+// ---------- Showing the recipes ----------
+const loc = navigator.language || "en-US";
+const thisYear = new Date().getFullYear();
+const day = s => { const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s || ""); if (!m) return ""; const d = new Date(+m[1], +m[2] - 1, +m[3]);
+  return d.toLocaleDateString(loc, { weekday: "short", month: "short", day: "numeric", year: d.getFullYear() === thisYear ? undefined : "numeric" }); };
+const clock = s => { const m = /T(\d{2}):(\d{2})/.exec(s || ""); return m ? new Date(2000, 0, 1, +m[1], +m[2]).toLocaleTimeString(loc, { hour: "numeric", minute: "2-digit" }) : ""; };
+// A note belongs to a recipe when its Recipe answer is the recipe's title or id.
+const notesOf = r => NOTES.filter(n => { const k = String(n.recipe || "").trim().toLowerCase(); return k === r.id.toLowerCase() || k === String(r.title).toLowerCase(); })
+  .sort((a, b) => String(b.cooked || b.added).localeCompare(String(a.cooked || a.added)));
+const metaOf = r => { const c = notesOf(r).find(n => n.cooked)?.cooked, n = notesOf(r).length;
+  return (c ? "Last cooked " + day(c) : "Not cooked yet") + (n ? " · " + n + (n === 1 ? " note" : " notes") : ""); };
+const blurbOf = r => String(r.blurb || "").slice(0, BLURB_MAX);
+const ingList = list => `<ul class="ing">${list.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`;
+const stepList = list => `<ol class="steps">${list.map(s => `<li><span>${esc(s)}</span></li>`).join("")}</ol>`;
+const safeUrl = u => /^https:\/\//i.test(u || "") ? u : "";
+const formLink = r => {
+  if (!safeUrl(CFG.formUrl)) return "";
+  const u = new URL(CFG.formUrl);
+  if (CFG.formRecipeField) { u.searchParams.set("usp", "pp_url"); u.searchParams.set(CFG.formRecipeField, r.title); }
+  return u.toString();
+};
+
+const home = () => {
+  document.title = "Family Recipe Box";
+  $("count").textContent = RECIPES.length === 1 ? "1 recipe" : RECIPES.length + " recipes";
+  const list = [...RECIPES].sort((a, b) => a.title.localeCompare(b.title));
+  $("list").innerHTML = list.length ? list.map(r => `<a class="item" href="#${esc(r.id)}"><div class="tab">${esc(r.title.charAt(0).toUpperCase())}</div><div class="paper"><h2>${esc(r.title)}</h2><p class="meta">${esc(blurbOf(r)) || esc(metaOf(r))}</p></div></a>`).join("")
+    : `<div class="item"><div class="tab">Empty</div><div class="paper"><h2>No recipes yet</h2></div></div>`;
+  $("tip").textContent = safeUrl(CFG.formUrl) ? "Cooked something? Open its card and add a cooking note." : "";
+};
+
+const detail = r => {
+  document.title = r.title + " · Family Recipe Box";
+  $("dtab").textContent = r.title.charAt(0).toUpperCase();
+  const facts = [["Oven", r.oven], ["Total time", r.time], ["Serves", r.serves], ["Makes", r.makes]].filter(x => x[1]);
+  const src = r.source ? "From " + (safeUrl(r.source_url) ? `<a href="${esc(r.source_url)}" rel="noopener">${esc(r.source)}</a>` : esc(r.source)) + " · " : "";
+  const notes = notesOf(r), link = formLink(r);
+  $("sheet").innerHTML = `<h2>${esc(r.title)}</h2>
+    <p class="src">${src}${esc(metaOf(r))}</p>
+    ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
+    <div class="facts">${facts.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
+    <h3>Ingredients</h3>${ingList(r.ingredients || [])}
+    <h3>Steps</h3>${stepList(r.steps || [])}
+    ${r.extra_title ? `<h3>${esc(r.extra_title)}</h3>${ingList(r.extra_ingredients || [])}${stepList(r.extra_steps || [])}` : ""}
+    <h3>Cooking notes</h3>
+    ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : "Note"}</p><p>${esc(n.text)}</p><p class="by">${n.name ? esc(n.name) + " · " : ""}${n.added ? "Added " + esc(day(n.added)) : ""}</p></div>`).join("")
+      : `<p class="empty">No cooking notes yet.</p>`}
+    ${link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form. Your note shows up here within a few minutes.</p>` : ""}`;
+};
+
+const current = () => RECIPES.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
+const route = () => { const r = current(); $("home").hidden = !!r; $("detail").hidden = !r; r ? detail(r) : home(); window.scrollTo(0, 0); };
+addEventListener("hashchange", route);
+load().then(route).catch(() => { $("count").textContent = "The recipes didn't load. Try again in a moment."; });
+})();

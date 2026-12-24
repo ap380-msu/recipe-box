@@ -1,0 +1,55 @@
+{
+  "about": "Backup copy of the recipes and cooking notes. The site uses this file only when the Google Sheet isn't set up or can't be reached.",
+  "recipes": [
+    {
+      "id": "chex-mix",
+      "title": "Homemade Chex Mix",
+      "blurb": "Oven-toasted party snack mix with extra garlic",
+      "source": "The Kitchn",
+      "source_url": "https://www.thekitchn.com/chex-mix-recipe-23022715",
+      "added": "2026-12-24",
+      "oven": "250°F",
+      "time": "55–60 min",
+      "serves": "8 to 10",
+      "makes": "15 cups",
+      "ingredients": [
+        ["8 tbsp", "unsalted butter (1 stick), melted"],
+        ["2 tbsp", "Worcestershire sauce"],
+        ["2 tsp", "seasoned salt, such as Lawry's"],
+        ["1½ tsp", "garlic powder"],
+        ["1 tsp", "onion powder"],
+        ["2 cups", "bagel chips"],
+        ["4½ cups", "Rice Chex cereal"],
+        ["4½ cups", "Wheat Chex cereal"],
+        ["3 cups", "mini pretzel twists"],
+        ["1 cup", "roasted, salted peanuts"]
+      ],
+      "steps": [
+        "Heat the oven to 250°F and line 2 rimmed baking sheets with parchment.",
+        "Whisk the melted butter, Worcestershire, seasoned salt, garlic powder and onion powder in a medium bowl.",
+        "Put the bagel chips in a large bowl and crush them by hand into bite-size pieces. Add both Chex cereals, the pretzels and the peanuts, and toss.",
+        "Pour half the butter mixture over and toss gently. Add the rest and toss again until everything is coated.",
+        "Spread the mix on the 2 sheets. Bake 45 to 50 minutes, stirring every 15 minutes, until lightly browned and crisp.",
+        "Let it cool 10 minutes on the sheets. Once cool, it keeps for weeks in an airtight container."
+      ]
+    },
+    {
+      "id": "popovers",
+      "title": "Popovers",
+      "blurb": "Puffy, eggy rolls from the family recipe card",
+      "source": "Family recipe card",
+      "added": "2026-12-24",
+      "oven": "475°F, then 350°F",
+      "time": "40–45 min",
+      "card_note": "The flour and salt amounts for the single batch were read from a worn spot on the card.",
+      "ingredients": [["3", "eggs"], ["1 cup", "milk"], ["1 cup", "flour"], ["½ tsp", "salt"], ["1 tbsp", "shortening"]],
+      "steps": ["Bake at 475°F for 15 minutes.", "Lower the oven to 350°F and bake 25 to 30 minutes more."],
+      "extra_title": "Double batch",
+      "extra_ingredients": [["6", "eggs"], ["2 cups", "milk"], ["2 cups", "flour"], ["1 tsp", "salt"], ["1 tbsp", "oil"]],
+      "extra_steps": ["Bake at 425°F for 15 minutes, until brown and firm.", "Lower the oven to 350°F and bake 15 minutes more."]
+    }
+  ],
+  "notes": [
+    { "recipe": "chex-mix", "cooked": "2026-12-24T11:00", "added": "2026-12-24", "name": "", "text": "Doubled the butter and spices and still could have done more." }
+  ]
+}
