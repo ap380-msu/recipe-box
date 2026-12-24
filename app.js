@@ -26,12 +26,20 @@ const ingLines = s => lines(s).map(l => { const i = l.indexOf("|"); return i < 0
 const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 const pick = (row, ...keys) => { for (const k of keys) { const hit = Object.keys(row).find(h => h === k || h.includes(k)); if (hit && row[hit]) return row[hit]; } return ""; };
 
-const recipeFromRow = r => ({
+// The Recipes tab can use plain headers (Name, Short description, ...) or the short ones (title, blurb, ...).
+const COLS = {
+  id: ["id"], title: ["name", "title"], blurb: ["short description", "blurb"], source: ["source"], source_url: ["source link", "source_url"],
+  added: ["date added", "added"], oven: ["oven"], time: ["time"], serves: ["serves"], makes: ["makes"],
+  ingredients: ["ingredients"], steps: ["steps"], card_note: ["card note", "card_note"],
+  extra_title: ["batch title", "extra_title"], extra_ingredients: ["batch ingredients", "extra_ingredients"], extra_steps: ["batch steps", "extra_steps"],
+};
+const col = (row, key) => { for (const h of COLS[key]) if (row[h]) return row[h]; return ""; };
+const recipeFromRow = row => { const r = Object.fromEntries(Object.keys(COLS).map(k => [k, col(row, k)])); return {
   id: r.id || slug(r.title), title: r.title, blurb: r.blurb, source: r.source, source_url: r.source_url, added: toIsoDate(r.added),
   oven: r.oven, time: r.time, serves: r.serves, makes: r.makes, card_note: r.card_note,
   ingredients: ingLines(r.ingredients), steps: lines(r.steps),
   extra_title: r.extra_title, extra_ingredients: ingLines(r.extra_ingredients), extra_steps: lines(r.extra_steps),
-});
+}; };
 const noteFromRow = r => ({
   recipe: pick(r, "recipe"), cooked: toIsoDateTime(pick(r, "when you cooked", "cooked")),
   added: toIsoDate(pick(r, "timestamp", "added")), name: pick(r, "your name", "name"), text: pick(r, "how it went", "note"),
@@ -56,7 +64,7 @@ const load = async () => {
   if (CFG.recipesCsv) {
     try {
       const [rRows, nRows] = await Promise.all([fetchCsv(CFG.recipesCsv), CFG.notesCsv ? fetchCsv(CFG.notesCsv) : Promise.resolve([])]);
-      const recipes = rRows.filter(r => r.title).map(recipeFromRow);
+      const recipes = rRows.map(recipeFromRow).filter(r => r.title);
       if (recipes.length) { RECIPES = recipes; NOTES = nRows.map(noteFromRow).filter(n => n.text); fromSheet = true; return; }
     } catch (e) { /* fall back to the copy in the repo */ }
   }
