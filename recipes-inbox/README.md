@@ -14,3 +14,13 @@ A recipe saved here as a `.json` file on the main branch is copied into the fami
 ```
 
 Ingredients and steps can be lists or text with one per line. Category is one of Breakfast, Breads, Mains, Sides, Snacks & Appetizers, Desserts, Drinks. A file with the `id` of an existing recipe replaces that recipe's details.
+
+## Photos
+
+Put photos in `recipes-inbox/photos/` (jpg, png or webp, 10 MB at most) and name them in the recipe file: `card_photo` for a scan of the original card, `dish_photo` for the finished dish, and `step_photos` for steps, numbered from 1. A file with just an `id` and photos adds the photos to that recipe and changes nothing else:
+
+```json
+{ "id": "grandma-peterson-oatmeal-cookies", "card_photo": "recipes-inbox/photos/grandma-peterson-oatmeal-cookies-card.jpg" }
+```
+
+Photos in this folder are public, like the rest of the repo and the site.

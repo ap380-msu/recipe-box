@@ -97,7 +97,8 @@ const recipeFromDb = d => ({
   added: localIso(d.created_at).slice(0, 10), oven: d.oven || "", time: d.time || "", serves: d.serves || "", makes: d.makes || "",
   card_note: d.card_note || "", ingredients: ingLines(d.ingredients), steps: lines(d.steps),
   extra_title: d.batch_title || "", extra_ingredients: ingLines(d.batch_ingredients), extra_steps: lines(d.batch_steps),
-  photo: photoUrl(d.photo_path), db: d,
+  photo: photoUrl(d.photo_path), card: photoUrl(d.card_photo_path),
+  stepPhotos: Object.fromEntries(Object.entries(d.step_photos || {}).filter(([, p]) => p).map(([i, p]) => [i, photoUrl(p)])), db: d,
 });
 const noteFromDb = d => ({ dbid: d.id, recipe: d.recipe_id, cooked: localIso(d.cooked_at), added: localIso(d.created_at).slice(0, 10), name: d.name || "", text: d.note });
 const sbReload = async () => {
@@ -147,16 +148,17 @@ const renderAuth = () => {
 };
 
 // Shrinks a photo to at most 1600 pixels on its long side before upload, so the free storage lasts.
-const shrinkPhoto = file => new Promise((ok, no) => {
+// Recipe card scans keep 2400 pixels so the handwriting stays readable.
+const shrinkPhoto = (file, max = 1600) => new Promise((ok, no) => {
   const img = new Image(); const url = URL.createObjectURL(file);
-  img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement("canvas");
+  img.onload = () => { const k = Math.min(1, max / Math.max(img.width, img.height)); const c = document.createElement("canvas");
     c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
     URL.revokeObjectURL(url); c.toBlob(b => b ? ok(b) : no(new Error("photo")), "image/jpeg", 0.85); };
   img.onerror = () => { URL.revokeObjectURL(url); no(new Error("That photo couldn't be read.")); };
   img.src = url;
 });
-const uploadPhoto = async (id, file) => {
-  const blob = await shrinkPhoto(file); const path = `${id}/${Date.now()}.jpg`;
+const uploadPhoto = async (id, file, kind = "dish") => {
+  const blob = await shrinkPhoto(file, kind === "card" ? 2400 : 1600); const path = `${id}/${kind}-${Date.now()}.jpg`;
   const { error } = await SB.storage.from("recipe-photos").upload(path, blob, { contentType: "image/jpeg" });
   if (error) throw error; return path;
 };
@@ -180,7 +182,9 @@ const metaOf = r => { const c = notesOf(r).find(n => n.cooked)?.cooked, n = note
   return (c ? "Last cooked " + day(c) : "Not cooked yet") + (n ? " · " + n + (n === 1 ? " note" : " notes") : ""); };
 const blurbOf = r => String(r.blurb || "").slice(0, BLURB_MAX);
 const ingList = list => `<ul class="ing">${list.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`;
-const stepList = list => `<ol class="steps">${list.map(s => `<li><span>${esc(s)}</span></li>`).join("")}</ol>`;
+const stepList = (list, r) => `<ol class="steps">${list.map((s, i) => { const ph = r && r.stepPhotos && r.stepPhotos[i];
+  return `<li><div><span>${esc(s)}</span>${ph ? `<a class="stepphoto zoom" href="${esc(ph)}" target="_blank" rel="noopener"><img src="${esc(ph)}" alt="Step ${i + 1}" loading="lazy"></a>` : ""}${r && r.editPhotos ? stepTools(r, i) : ""}</div></li>`; }).join("")}</ol>`;
+const stepTools = (r, i) => `<span class="phototools"><label class="minibtn">${r.stepPhotos[i] ? "Replace photo" : "Add a photo"}<input type="file" accept="image/*" data-step="${i}" hidden></label>${r.stepPhotos[i] ? `<button type="button" class="minibtn" data-unstep="${i}">Remove</button>` : ""}</span>`;
 const safeUrl = u => /^https:\/\//i.test(u || "") ? u : "";
 const formLink = r => {
   if (!safeUrl(CFG.formUrl)) return "";
@@ -261,9 +265,10 @@ const detail = r => {
       ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}
     </header>
     <div class="body">
+      ${r.card ? `<section class="cardscan"><a class="zoom" href="${esc(r.card)}" target="_blank" rel="noopener" aria-label="See the original recipe card full size"><img src="${esc(r.card)}" alt="The original recipe card for ${esc(r.title)}"><span>Original card · tap to enlarge</span></a></section>` : ""}
       ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
       <section><div class="secthead"><h2>Ingredients</h2><span id="gotlabel">${gotLabel(r)}</span></div>${ingChecks(r, "a", r.ingredients || [])}</section>
-      <section><h2 class="stephead">Steps</h2>${stepList(r.steps || [])}</section>
+      <section><h2 class="stephead">Steps</h2>${stepList(r.steps || [], r)}</section>
       ${r.extra_title ? `<section class="batch"><h2>${esc(r.extra_title)}</h2>${ingChecks(r, "b", r.extra_ingredients || [])}${stepList(r.extra_steps || [])}</section>` : ""}
       <section class="notes"><h2>Family notes</h2>
       ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : n.added ? esc(day(n.added)) : "Note"}</p><p>${esc(n.text)}</p>${n.name || (SB && FAMILY && n.dbid) ? `<p class="by">${n.name ? esc(n.name) : ""}${n.name && SB && FAMILY && n.dbid ? " · " : ""}${SB && FAMILY && n.dbid ? `<button type="button" class="linkbtn delnote" data-id="${esc(n.dbid)}">Delete</button>` : ""}</p>` : ""}</div>`).join("")
@@ -272,6 +277,12 @@ const detail = r => {
       </section>
       ${metaLine ? `<p class="src">${metaLine}</p>` : ""}
     </div>`;
+  // Card scans and step photos open full size; with no dialog support the link opens the photo itself.
+  const viewer = $("viewer");
+  $("sheet").querySelectorAll("a.zoom").forEach(a => a.onclick = e => {
+    if (!viewer || typeof viewer.showModal !== "function") return;
+    e.preventDefault(); viewer.querySelector("img").src = a.href; viewer.querySelector("img").alt = a.querySelector("img").alt; viewer.showModal();
+  });
   $("sheet").querySelectorAll(".ing button").forEach(b => b.onclick = () => {
     const set = GOT.get(r.id) || new Set(); GOT.set(r.id, set);
     const k = b.dataset.k; set.has(k) ? set.delete(k) : set.add(k);
@@ -291,7 +302,49 @@ const sbNoteHtml = r => {
     <button class="btn" type="submit" id="n_send">Save note</button>
     <p class="small" id="n_msg" role="status"></p>
   </form>
-  </section><section class="tools"><a class="btn ghost" href="#edit/${esc(r.id)}">Edit recipe</a> <button type="button" class="btn danger" id="delrecipe">Delete recipe</button>`;
+  </section>${photoPanel(r)}<section class="tools"><a class="btn ghost" href="#edit/${esc(r.id)}">Edit recipe</a> <button type="button" class="btn danger" id="delrecipe">Delete recipe</button>`;
+};
+// Photos: the finished dish, a scan of the original card, and one per step. Family only.
+// The card and step photos need the photos update in supabase/3-photos.sql; until it's run, only the dish photo shows.
+const photosReady = () => RECIPES.some(x => x.db && "step_photos" in x.db);
+const photoPanel = r => `<section class="photos"><h2>Photos</h2><p class="small">From your phone, take a photo or pick one you already have.</p>
+  <div class="photorow"><span>Finished dish</span><span class="phototools"><label class="minibtn">${r.photo ? "Replace" : "Add"}<input type="file" accept="image/*" data-kind="dish" hidden></label>${r.photo ? `<button type="button" class="minibtn" data-unkind="dish">Remove</button>` : ""}</span></div>
+  ${photosReady() ? `<div class="photorow"><span>Recipe card</span><span class="phototools"><label class="minibtn">${r.card ? "Replace" : "Add"}<input type="file" accept="image/*" data-kind="card" hidden></label>${r.card ? `<button type="button" class="minibtn" data-unkind="card">Remove</button>` : ""}</span></div>
+  <div class="photorow"><span>Step photos</span><button type="button" class="minibtn" id="stepedit" aria-pressed="${!!r.editPhotos}">${r.editPhotos ? "Done" : "Add or change"}</button></div>` : ""}
+  <p class="small" id="photomsg" role="status"></p></section>`;
+const COLS_FOR = { dish: "photo_path", card: "card_photo_path" };
+const savePhotoChange = async (r, change, oldPath, label) => {
+  $("photomsg").textContent = "Saving…";
+  const { error } = await SB.from("recipes").update(change).eq("id", r.id);
+  if (error) { $("photomsg").textContent = "That photo didn't save: " + error.message; return false; }
+  if (oldPath) await SB.storage.from("recipe-photos").remove([oldPath]);
+  const keep = !!r.editPhotos; await sbReload(); const fresh = RECIPES.find(x => x.id === r.id);
+  if (fresh) { fresh.editPhotos = keep; detail(fresh); $("photomsg").textContent = label; } return true;
+};
+const wirePhotos = r => {
+  const box = $("sheet");
+  box.querySelectorAll("input[type=file][data-kind]").forEach(inp => inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return; const kind = inp.dataset.kind;
+    $("photomsg").textContent = "Uploading…";
+    try { const path = await uploadPhoto(r.id, file, kind); await savePhotoChange(r, { [COLS_FOR[kind]]: path }, (r.db || {})[COLS_FOR[kind]], kind === "card" ? "Recipe card added." : "Dish photo added."); }
+    catch (e) { $("photomsg").textContent = "That photo didn't upload: " + (e.message || e); }
+  });
+  box.querySelectorAll("[data-unkind]").forEach(b => b.onclick = async () => {
+    const kind = b.dataset.unkind; if (!confirm(kind === "card" ? "Remove the recipe card photo?" : "Remove the dish photo?")) return;
+    await savePhotoChange(r, { [COLS_FOR[kind]]: null }, (r.db || {})[COLS_FOR[kind]], "Removed.");
+  });
+  if ($("stepedit")) $("stepedit").onclick = () => { r.editPhotos = !r.editPhotos; detail(r); const s = box.querySelector(".steps"); if (r.editPhotos && s && s.scrollIntoView) s.scrollIntoView({ block: "start" }); };
+  box.querySelectorAll("input[type=file][data-step]").forEach(inp => inp.onchange = async () => {
+    const file = inp.files[0]; if (!file) return; const i = inp.dataset.step; const old = ((r.db || {}).step_photos || {})[i];
+    $("photomsg").textContent = "Uploading…";
+    try { const path = await uploadPhoto(r.id, file, "step" + (+i + 1)); await savePhotoChange(r, { step_photos: { ...((r.db || {}).step_photos || {}), [i]: path } }, old, `Photo added to step ${+i + 1}.`); }
+    catch (e) { $("photomsg").textContent = "That photo didn't upload: " + (e.message || e); }
+  });
+  box.querySelectorAll("[data-unstep]").forEach(b => b.onclick = async () => {
+    const i = b.dataset.unstep; if (!confirm(`Remove the photo from step ${+i + 1}?`)) return;
+    const sp = { ...((r.db || {}).step_photos || {}) }; const old = sp[i]; delete sp[i];
+    await savePhotoChange(r, { step_photos: sp }, old, "Removed.");
+  });
 };
 const wireSbDetail = r => {
   document.querySelectorAll(".delnote").forEach(b => b.onclick = async () => {
@@ -301,6 +354,7 @@ const wireSbDetail = r => {
     await sbReload(); detail(r);
   });
   if (!FAMILY) return;
+  wirePhotos(r);
   try { const saved = localStorage.getItem("rb_name"); if (saved) $("n_name").value = saved; } catch (e) {}
   $("sbnoteform").onsubmit = async e => {
     e.preventDefault(); $("n_send").disabled = true; $("n_msg").textContent = "Saving…";
@@ -314,7 +368,8 @@ const wireSbDetail = r => {
     if (!confirm(`Delete ${r.title} and its notes? This can't be undone.`)) return;
     const { error } = await SB.from("recipes").delete().eq("id", r.id);
     if (error) { alert("That recipe couldn't be deleted: " + error.message); return; }
-    if (r.db && r.db.photo_path) await SB.storage.from("recipe-photos").remove([r.db.photo_path]);
+    const d = r.db || {}; const paths = [d.photo_path, d.card_photo_path, ...Object.values(d.step_photos || {})].filter(Boolean);
+    if (paths.length) await SB.storage.from("recipe-photos").remove(paths);
     await sbReload(); location.hash = "";
   };
 };
@@ -393,14 +448,14 @@ const addPage = (editId) => {
   $("addsend").textContent = EDITING ? "Save changes" : FAMILY ? "Add recipe" : "Send for the family to approve";
   $("addnote").textContent = FAMILY ? "Boxes with * are needed. Everything else is optional."
     : "You're not signed in, so a family member will look this over before it shows up. Boxes with * are needed.";
-  $("photorow").hidden = !FAMILY; $("submitterrow").hidden = FAMILY;
+  $("photorow").hidden = !FAMILY; $("submitterrow").hidden = FAMILY; $("cardrow").hidden = !photosReady();
   if (EDITING) { const d = EDITING.db || {}; for (const [k] of ADD_FIELDS) { const el = $("f_" + k); if (el) el.value = d[FORM_TO_ROW[k] || (k === "source_url" ? "source_url" : k)] ?? ""; }
     if ($("f_name")) $("f_name").value = d.name || ""; }
   renderPending();
 };
 const buildSbAdd = form => {
   form.removeAttribute("action"); form.removeAttribute("target");
-  $("fields").insertAdjacentHTML("beforeend", `<div id="photorow" hidden><label for="f_photo">Photo (optional)</label><input id="f_photo" type="file" accept="image/*"></div>
+  $("fields").insertAdjacentHTML("beforeend", `<div id="photorow" hidden><label for="f_photo">Finished dish photo (optional)</label><input id="f_photo" type="file" accept="image/*"><div id="cardrow"><label for="f_cardphoto">Recipe card photo (optional)</label><input id="f_cardphoto" type="file" accept="image/*"></div></div>
     <div id="submitterrow" hidden><label for="f_submitter">Your name</label><input id="f_submitter" autocomplete="name"></div>`);
   form.addEventListener("submit", async e => {
     e.preventDefault();
@@ -411,6 +466,7 @@ const buildSbAdd = form => {
       if (FAMILY) {
         const id = EDITING ? EDITING.id : uniqueId(row.name);
         const file = $("f_photo").files[0]; if (file) row.photo_path = await uploadPhoto(id, file);
+        const card = $("f_cardphoto").files[0]; if (card && photosReady()) row.card_photo_path = await uploadPhoto(id, card, "card");
         const res = EDITING ? await SB.from("recipes").update(row).eq("id", id) : await SB.from("recipes").insert({ ...row, id, added_by: USER.email });
         if (res.error) throw res.error;
         await sbReload(); location.hash = "#" + id;
@@ -447,6 +503,7 @@ const renderPending = async () => {
   });
 };
 
+{ const v = $("viewer"); if (v) v.addEventListener("click", () => v.close()); }
 const current = () => RECIPES.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
 const route = () => {
   const editId = SB && FAMILY && location.hash.startsWith("#edit/") ? decodeURIComponent(location.hash.slice(6)) : "";

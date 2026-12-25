@@ -37,6 +37,8 @@ create table if not exists public.recipes (
   batch_ingredients text,
   batch_steps       text,
   photo_path        text,                        -- file in the recipe-photos storage folder
+  card_photo_path   text,                        -- scan of the original recipe card
+  step_photos       jsonb not null default '{}'::jsonb, -- step number (from 0) to photo file
   added_by          text,
   created_at        timestamptz not null default now(),
   updated_at        timestamptz not null default now()
