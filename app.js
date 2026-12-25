@@ -263,7 +263,7 @@ const detail = r => {
     <div class="body">
       ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
       <section><div class="secthead"><h2>Ingredients</h2><span id="gotlabel">${gotLabel(r)}</span></div>${ingChecks(r, "a", r.ingredients || [])}</section>
-      <section><h2 class="secthead">Steps</h2>${stepList(r.steps || [])}</section>
+      <section><h2 class="stephead">Steps</h2>${stepList(r.steps || [])}</section>
       ${r.extra_title ? `<section class="batch"><h2>${esc(r.extra_title)}</h2>${ingChecks(r, "b", r.extra_ingredients || [])}${stepList(r.extra_steps || [])}</section>` : ""}
       <section class="notes"><h2>Family notes</h2>
       ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : n.added ? esc(day(n.added)) : "Note"}</p><p>${esc(n.text)}</p>${n.name || (SB && FAMILY && n.dbid) ? `<p class="by">${n.name ? esc(n.name) : ""}${n.name && SB && FAMILY && n.dbid ? " · " : ""}${SB && FAMILY && n.dbid ? `<button type="button" class="linkbtn delnote" data-id="${esc(n.dbid)}">Delete</button>` : ""}</p>` : ""}</div>`).join("")

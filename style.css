@@ -62,14 +62,15 @@ button,input,textarea,select{font:inherit;color:inherit}
 .head .kicker{font-size:12px;font-weight:600;letter-spacing:.06em;text-transform:uppercase}
 .head h1{font:700 34px/1.12 "Space Grotesk",sans-serif;letter-spacing:-.03em;margin:8px 0 0}
 .head .blurb{margin:8px 0 0;font-size:15px;line-height:1.45;color:#1F2026}
-.facts{display:flex;flex-wrap:wrap;gap:12px 0}
-.facts div{flex:1 0 30%;display:flex;flex-direction:column;padding:0 12px;border-left:1px solid rgba(17,18,20,.2);font-size:13px;line-height:1.35;color:#2E3040}
-.facts div:first-child,.facts div:nth-child(4){padding-left:0;border-left:0}
+.facts{display:flex;gap:0}
+.facts div{flex:1 1 0;display:flex;flex-direction:column;padding:0 12px;border-left:1px solid rgba(17,18,20,.2);font-size:13px;line-height:1.35;color:#2E3040}
+.facts div:first-child{padding-left:0;border-left:0}
 .facts b{font-size:15px;font-weight:600;color:var(--ink)}
 .body{padding:28px 20px 0;display:flex;flex-direction:column;gap:32px;max-width:760px;margin:0 auto}
 .body h2{font:600 22px/1.25 "Space Grotesk",sans-serif;margin:0}
 .secthead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
 .secthead span{font-size:13px;color:var(--soft)}
+.stephead{margin:0 0 16px}
 .src{color:var(--soft);font-size:14px;margin:0}
 .src a{color:var(--accent);text-decoration:none}
 .worn{color:var(--soft);font-style:italic;margin:0}
