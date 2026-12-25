@@ -1,6 +1,6 @@
 // Recipe Box: a Home Screen widget for the free Scriptable app.
 // It shows the painted recipe tin. Tapping it opens the family recipe site in Safari, not Scriptable.
-// The medium widget adds two buttons: Browse recipes (the site) and Add a recipe (the site's add page).
+// The small widget is the tin alone. The medium widget adds two buttons: Browse recipes (the site) and Add a recipe (the site's add page).
 // If the tin picture can't load, the widget shows the last copy it saved, or a plain drawn tin.
 
 const PICTURE = "https://raw.githubusercontent.com/ap380-msu/recipe-box/main/img/tin.jpg";
@@ -84,10 +84,10 @@ async function buildWidget() {
 }
 
 // ---------- In the app ----------
-// Running the script by hand shows the widget, so you can see how it looks.
+// Running the script by hand (or from a widget set to run it) opens the recipe site in Safari.
 if (config.runsInWidget) {
   Script.setWidget(await buildWidget());
 } else {
-  await (await buildWidget()).presentMedium();
+  Safari.open(SITE);
 }
 Script.complete();
