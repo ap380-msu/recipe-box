@@ -28,14 +28,14 @@ const pick = (row, ...keys) => { for (const k of keys) { const hit = Object.keys
 
 // The Recipes tab can use plain headers (Name, Short description, ...) or the short ones (title, blurb, ...).
 const COLS = {
-  id: ["id"], title: ["name", "title"], blurb: ["short description", "blurb"], source: ["source"], source_url: ["source link", "source_url"],
+  id: ["id"], title: ["name", "title"], blurb: ["short description", "blurb"], category: ["category"], source: ["source"], source_url: ["source link", "source_url"],
   added: ["date added", "added", "timestamp"], oven: ["oven"], time: ["time"], serves: ["serves"], makes: ["makes"],
   ingredients: ["ingredients"], steps: ["steps"], card_note: ["card note", "card_note"],
   extra_title: ["batch title", "extra_title"], extra_ingredients: ["batch ingredients", "extra_ingredients"], extra_steps: ["batch steps", "extra_steps"],
 };
 const col = (row, key) => { for (const h of COLS[key]) if (row[h]) return row[h]; return ""; };
 const recipeFromRow = row => { const r = Object.fromEntries(Object.keys(COLS).map(k => [k, col(row, k)])); return {
-  id: r.id || slug(r.title), title: r.title, blurb: r.blurb, source: r.source, source_url: r.source_url, added: toIsoDate(r.added),
+  id: r.id || slug(r.title), title: r.title, blurb: r.blurb, category: r.category, source: r.source, source_url: r.source_url, added: toIsoDate(r.added),
   oven: r.oven, time: r.time, serves: r.serves, makes: r.makes, card_note: r.card_note,
   ingredients: ingLines(r.ingredients), steps: lines(r.steps),
   extra_title: r.extra_title, extra_ingredients: ingLines(r.extra_ingredients), extra_steps: lines(r.extra_steps),
@@ -106,12 +106,29 @@ const formLink = r => {
   return u.toString();
 };
 
+// ---------- Categories ----------
+const CATS = (CFG.categories && CFG.categories.length) ? CFG.categories : ["Breakfast", "Breads", "Mains", "Sides", "Snacks & Appetizers", "Desserts", "Drinks"];
+const OTHER = "Other";
+// A recipe's category, matched to the list without minding case; anything else is "Other".
+const catOf = r => { const c = String(r.category || "").trim().toLowerCase(); return CATS.find(x => x.toLowerCase() === c) || (c ? r.category.trim() : OTHER); };
+let CAT = "";
+const catOrder = c => { const i = CATS.indexOf(c); return i < 0 ? (c === OTHER ? 999 : 998) : i; };
+
+const itemHtml = r => `<a class="item" href="#${esc(r.id)}"><div class="tab">${esc(r.title.charAt(0).toUpperCase())}</div><div class="paper"><h2>${esc(r.title)}</h2><p class="meta">${esc(blurbOf(r)) || esc(metaOf(r))}</p></div></a>`;
 const home = () => {
   document.title = "Family Recipe Box";
   $("count").textContent = RECIPES.length === 1 ? "1 recipe" : RECIPES.length + " recipes";
-  const list = [...RECIPES].sort((a, b) => a.title.localeCompare(b.title));
-  $("list").innerHTML = list.length ? list.map(r => `<a class="item" href="#${esc(r.id)}"><div class="tab">${esc(r.title.charAt(0).toUpperCase())}</div><div class="paper"><h2>${esc(r.title)}</h2><p class="meta">${esc(blurbOf(r)) || esc(metaOf(r))}</p></div></a>`).join("")
-    : `<div class="item"><div class="tab">Empty</div><div class="paper"><h2>No recipes yet</h2></div></div>`;
+  const used = [...new Set(RECIPES.map(catOf))].sort((x, y) => catOrder(x) - catOrder(y));
+  if (CAT && !used.includes(CAT)) CAT = "";
+  $("cats").innerHTML = used.length > 1 ? ["", ...used].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === CAT}">${esc(c || "All")}</button>`).join("") : "";
+  $("cats").querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { CAT = b.dataset.cat; home(); }));
+  const byTitle = (x, y) => x.title.localeCompare(y.title);
+  let html;
+  if (!RECIPES.length) html = `<div class="item"><div class="tab">Empty</div><div class="paper"><h2>No recipes yet</h2></div></div>`;
+  else if (CAT) html = RECIPES.filter(r => catOf(r) === CAT).sort(byTitle).map(itemHtml).join("");
+  else if (used.length > 1) html = used.map(c => `<h2 class="group">${esc(c)}</h2>` + RECIPES.filter(r => catOf(r) === c).sort(byTitle).map(itemHtml).join("")).join("");
+  else html = [...RECIPES].sort(byTitle).map(itemHtml).join("");
+  $("list").innerHTML = html;
   $("tip").textContent = safeUrl(CFG.formUrl) ? "Cooked something? Open its card and add a cooking note." : "";
   $("addbtn").hidden = !canAdd();
 };
@@ -120,10 +137,11 @@ const detail = r => {
   document.title = r.title + " · Family Recipe Box";
   $("dtab").textContent = r.title.charAt(0).toUpperCase();
   const facts = [["Oven", r.oven], ["Total time", r.time], ["Serves", r.serves], ["Makes", r.makes]].filter(x => x[1]);
+  const catLine = catOf(r) !== OTHER ? esc(catOf(r)) + " · " : "";
   const src = r.source ? "From " + (safeUrl(r.source_url) ? `<a href="${esc(r.source_url)}" rel="noopener">${esc(r.source)}</a>` : esc(r.source)) + " · " : "";
   const notes = notesOf(r), link = formLink(r);
   $("sheet").innerHTML = `<h2>${esc(r.title)}</h2>
-    <p class="src">${src}${esc(metaOf(r))}</p>
+    <p class="src">${catLine}${src}${esc(metaOf(r))}</p>
     ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
     <div class="facts">${facts.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
     <h3>Ingredients</h3>${ingList(r.ingredients || [])}
@@ -137,7 +155,7 @@ const detail = r => {
 
 // ---------- Adding a recipe (sent to the recipe Google Form) ----------
 const ADD_FIELDS = [
-  ["name", "Name", { required: true }], ["blurb", "Short description", { max: 60, hint: "60 letters at most" }],
+  ["name", "Name", { required: true }], ["category", "Category", { choices: true }], ["blurb", "Short description", { max: 60, hint: "60 letters at most" }],
   ["source", "Source", { hint: "Grandma's card, a cookbook, a website" }], ["source_url", "Source link", { hint: "https://…", type: "url" }],
   ["oven", "Oven", { hint: "350°F" }], ["time", "Time", { hint: "45 min" }], ["serves", "Serves"], ["makes", "Makes"],
   ["ingredients", "Ingredients", { required: true, long: true, hint: "One per line, like 2 cups | flour" }],
@@ -151,6 +169,7 @@ const buildAdd = () => {
   if (addBuilt) return; addBuilt = true;
   const box = ([k, label, o = {}]) => { const name = CFG.recipeFormFields[k]; if (!name) return "";
     const at = `id="f_${k}" name="${esc(name)}" ${o.required ? "required" : ""} ${o.max ? `maxlength="${o.max}"` : ""} placeholder="${esc(o.hint || "")}"`;
+    if (o.choices) return `<label for="f_${k}">${esc(label)}</label><select id="f_${k}" name="${esc(name)}"><option value="">Choose one</option>${CATS.map(c => `<option>${esc(c)}</option>`).join("")}</select>`;
     return `<label for="f_${k}">${esc(label)}${o.required ? " *" : ""}</label>` + (o.long ? `<textarea ${at} rows="5"></textarea>` : `<input ${at} type="${o.type || "text"}">`); };
   $("fields").innerHTML = ADD_FIELDS.filter(f => !(f[2] || {}).extra).map(box).join("");
   $("extrafields").innerHTML = ADD_FIELDS.filter(f => (f[2] || {}).extra).map(box).join("");

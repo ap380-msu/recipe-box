@@ -43,5 +43,11 @@ h3{font:700 23px/32px Kalam,cursive;margin:32px 0 0;color:var(--head)}
 #addform .extra{margin-top:18px}
 #addform summary{font-weight:700;color:var(--head);cursor:pointer;min-height:44px;line-height:44px}
 #addform button:disabled{opacity:.6}
+.cats{display:flex;flex-wrap:wrap;gap:8px;justify-content:center;margin:0 0 20px}
+.chip{min-height:40px;padding:0 14px;border:2px solid var(--card);border-radius:20px;background:transparent;color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.chip[aria-pressed="true"]{background:var(--card);color:var(--head)}
+.chip:focus-visible{outline:3px solid #fff;outline-offset:2px}
+.group{color:#fff;font:700 24px/1.2 Kalam,cursive;margin:10px 0 -6px}
+#addform select{display:block;width:100%;font:17px/1.4 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;background:light-dark(#FFFDF6,#22201A);color:var(--ink)}
 [hidden]{display:none!important}
 @media print{body{background:#fff}.back,.addnote,.small,.top .tin{display:none}.paper{background-image:none}}

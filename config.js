@@ -17,11 +17,14 @@ window.RECIPE_BOX_CONFIG = {
   // The recipe form ("New Recipe"). The site's Add a recipe page sends its answers here.
   recipeFormUrl: "https://docs.google.com/forms/d/e/1FAIpQLSf4Tb5gzzptZUF6Se_yMYe8OT269hGPdAmwzGrPSRFaJd1LAA",
   recipeFormFields: {
-    name: "entry.2069364743", blurb: "entry.914184594", source: "entry.565617077", source_url: "entry.1717299307",
+    // category: fill in once the form has its Category question, like "entry.123456789".
+    name: "entry.2069364743", category: "", blurb: "entry.914184594", source: "entry.565617077", source_url: "entry.1717299307",
     oven: "entry.1761530464", time: "entry.123604372", serves: "entry.697999563", makes: "entry.2049221921",
     ingredients: "entry.969304919", steps: "entry.865095441", card_note: "entry.108158636",
     extra_title: "entry.2131421118", extra_ingredients: "entry.1404479604", extra_steps: "entry.878529562"
   },
+  // Recipe categories, in the order the site shows them. Spell them the same in the sheet and the form.
+  categories: ["Breakfast", "Breads", "Mains", "Sides", "Snacks & Appetizers", "Desserts", "Drinks"],
   // The form's "Recipe" question id, like "entry.123456789" (Form > three dots > Get pre-filled link).
   formRecipeField: ""
 };
