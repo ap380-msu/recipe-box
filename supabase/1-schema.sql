@@ -110,6 +110,9 @@ grant select, delete on public.submissions to authenticated;
 grant select on public.family to authenticated;
 grant usage on all sequences in schema public to anon, authenticated;
 grant execute on function public.is_family() to anon, authenticated;
+-- The secret key (service_role) is how Duet adds recipes through the GitHub Action.
+grant all on public.recipes, public.notes, public.submissions, public.family to service_role;
+grant usage on all sequences in schema public to service_role;
 
 -- Photos: a public folder that only the family can add to, 10 MB per photo at most.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
