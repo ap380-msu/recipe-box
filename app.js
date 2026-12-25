@@ -201,8 +201,10 @@ const metaOf = r => { const c = notesOf(r).find(n => n.cooked)?.cooked, n = note
   return (c ? "Last cooked " + day(c) : "Not cooked yet") + (n ? " · " + n + (n === 1 ? " note" : " notes") : ""); };
 const blurbOf = r => String(r.blurb || "").slice(0, BLURB_MAX);
 const ingList = list => `<ul class="ing">${list.map(([a, b]) => `<li><b>${esc(a)}</b><span>${esc(b)}</span></li>`).join("")}</ul>`;
-const stepList = (list, r) => `<ol class="steps">${list.map((s, i) => { const ph = r && r.stepPhotos && r.stepPhotos[i];
-  return `<li><div><span>${esc(s)}</span>${ph ? `<a class="stepphoto zoom" href="${esc(ph)}" target="_blank" rel="noopener"><img src="${esc(ph)}" alt="Step ${i + 1}" loading="lazy"></a>` : ""}${r && r.editPhotos ? stepTools(r, i) : ""}</div></li>`; }).join("")}</ol>`;
+// The step you tapped keeps an outline, to hold your place while the page is open.
+const HERE = new Map();
+const stepList = (list, r, key = "a") => `<ol class="steps">${list.map((s, i) => { const ph = r && r.stepPhotos && r.stepPhotos[i], k = key + i, on = r && HERE.get(r.id) === k;
+  return `<li data-step-k="${k}" tabindex="0"${on ? ' class="here" aria-current="step"' : ""}><div><span>${esc(s)}</span>${ph ? `<a class="stepphoto zoom" href="${esc(ph)}" target="_blank" rel="noopener"><img src="${esc(ph)}" alt="Step ${i + 1}" loading="lazy"></a>` : ""}${r && r.editPhotos ? stepTools(r, i) : ""}</div></li>`; }).join("")}</ol>`;
 const stepTools = (r, i) => `<span class="phototools"><label class="minibtn">${r.stepPhotos[i] ? "Replace photo" : "Add a photo"}<input type="file" accept="image/*" data-step="${i}" hidden></label>${r.stepPhotos[i] ? `<button type="button" class="minibtn" data-unstep="${i}">Remove</button>` : ""}</span>`;
 const safeUrl = u => /^https:\/\//i.test(u || "") ? u : "";
 const formLink = r => {
@@ -294,8 +296,8 @@ const detail = r => {
       ${r.needsCheck ? `<div class="checkme" id="checkme"><span>${r.card ? "Read from the card by the recipe reader. Check it against the card." : "Added by the recipe reader. Give it a quick check."}</span>${SB && FAMILY ? `<button type="button" class="minibtn" id="checked">Looks right</button>` : ""}</div>` : ""}
       ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
       <section><div class="secthead"><h2>Ingredients</h2><span id="gotlabel">${gotLabel(r)}</span></div>${ingChecks(r, "a", r.ingredients || [])}</section>
-      <section><h2 class="stephead">Steps</h2>${stepList(r.steps || [], r)}</section>
-      ${r.extra_title ? `<section class="batch"><h2>${esc(r.extra_title)}</h2>${ingChecks(r, "b", r.extra_ingredients || [])}${stepList(r.extra_steps || [])}</section>` : ""}
+      <section><div class="secthead stephead"><h2>Steps</h2><span>Tap a step to hold your place</span></div>${stepList(r.steps || [], r)}</section>
+      ${r.extra_title ? `<section class="batch"><h2>${esc(r.extra_title)}</h2>${ingChecks(r, "b", r.extra_ingredients || [])}${stepList(r.extra_steps || [], { id: r.id }, "b")}</section>` : ""}
       <section class="notes"><h2>Family notes</h2>
       ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : n.added ? esc(day(n.added)) : "Note"}</p><p>${esc(n.text)}</p>${n.name || (SB && FAMILY && n.dbid) ? `<p class="by">${n.name ? esc(n.name) : ""}${n.name && SB && FAMILY && n.dbid ? " · " : ""}${SB && FAMILY && n.dbid ? `<button type="button" class="linkbtn delnote" data-id="${esc(n.dbid)}">Delete</button>` : ""}</p>` : ""}</div>`).join("")
         : `<p class="empty">No notes yet.</p>`}
@@ -313,6 +315,16 @@ const detail = r => {
     const set = GOT.get(r.id) || new Set(); GOT.set(r.id, set);
     const k = b.dataset.k; set.has(k) ? set.delete(k) : set.add(k);
     b.setAttribute("aria-pressed", set.has(k)); $("gotlabel").textContent = gotLabel(r);
+  });
+  const steps = [...$("sheet").querySelectorAll(".steps li[data-step-k]")];
+  const hold = li => {
+    const k = li.dataset.stepK, keep = HERE.get(r.id) !== k;
+    keep ? HERE.set(r.id, k) : HERE.delete(r.id);
+    steps.forEach(x => { const on = keep && x === li; x.classList.toggle("here", on); on ? x.setAttribute("aria-current", "step") : x.removeAttribute("aria-current"); });
+  };
+  steps.forEach(li => {
+    li.addEventListener("click", e => { if (e.target.closest("a, button, label, input")) return; hold(li); });
+    li.addEventListener("keydown", e => { if (e.target !== li || (e.key !== "Enter" && e.key !== " ")) return; e.preventDefault(); hold(li); });
   });
   if (SB) wireSbDetail(r); else if (canNote()) wireNoteForm(r);
 };
