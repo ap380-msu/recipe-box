@@ -129,7 +129,7 @@ const setUser = async session => {
 const renderAuth = () => {
   const box = $("auth"); if (!box) return;
   if (!SB) { box.hidden = true; return; }
-  box.hidden = false;
+  box.hidden = false; box.classList.remove("open");
   if (USER) {
     box.innerHTML = `<span>Signed in as ${esc(USER.email || "")}${FAMILY ? "" : ", which isn't on the family list"}.</span> <button type="button" class="linkbtn" id="signout">Sign out</button>`;
     $("signout").onclick = async () => { await SB.auth.signOut(); };
@@ -137,8 +137,8 @@ const renderAuth = () => {
   }
   box.innerHTML = `<button type="button" class="linkbtn" id="signin">Family sign in</button>
     <form id="signinform" hidden><label for="signinemail">Your email</label><input id="signinemail" type="email" autocomplete="email" required>
-    <button class="addbtn" type="submit">Email me a sign-in link</button><span class="small" id="signinmsg" role="status"></span></form>`;
-  $("signin").onclick = () => { $("signinform").hidden = !$("signinform").hidden; if (!$("signinform").hidden) $("signinemail").focus(); };
+    <button class="btn" type="submit">Email me a sign-in link</button><span class="small" id="signinmsg" role="status"></span></form>`;
+  $("signin").onclick = () => { $("signinform").hidden = !$("signinform").hidden; box.classList.toggle("open", !$("signinform").hidden); if (!$("signinform").hidden) $("signinemail").focus(); };
   $("signinform").onsubmit = async e => {
     e.preventDefault(); const msg = $("signinmsg"); msg.textContent = "Sending…";
     const { error } = await SB.auth.signInWithOtp({ email: $("signinemail").value.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
@@ -197,22 +197,42 @@ const catOf = r => { const c = String(r.category || "").trim().toLowerCase(); re
 let CAT = "";
 const catOrder = c => { const i = CATS.indexOf(c); return i < 0 ? (c === OTHER ? 999 : 998) : i; };
 
-const itemHtml = r => `<a class="item" href="#${esc(r.id)}"><div class="tab">${esc(r.title.charAt(0).toUpperCase())}</div><div class="paper"><h2>${esc(r.title)}</h2><p class="meta">${esc(blurbOf(r)) || esc(metaOf(r))}</p></div></a>`;
+// Each category has a color and a line icon. Anything else uses the "Other" look.
+const LOOK = {
+  "Breakfast": ["#FDBA74", "M12 3c4 0 7 6 7 10a7 7 0 0 1-14 0c0-4 3-10 7-10z"],
+  "Breads": ["#FCD34D", "M4 12a8 5 0 0 1 16 0v7H4z M8 11v3 M12 10v3 M16 11v3"],
+  "Mains": ["#86EFAC", "M3 10h18 M5 10v7a3 3 0 0 0 3 3h8a3 3 0 0 0 3-3v-7 M9 6.5c0-1 1-1 1-2.5 M14 6.5c0-1 1-1 1-2.5"],
+  "Sides": ["#5EEAD4", "M5 19c0-8 6-14 14-14 0 8-6 14-14 14z M5 19l7-7"],
+  "Snacks & Appetizers": ["#A5B4FC", "M3 11h18a9 8 0 0 1-18 0z M8 8l1-3 M12 8V4 M16 8l-1-3"],
+  "Desserts": ["#F9A8D4", "M12 3a9 9 0 1 0 9 9a3 3 0 0 1-3-3a3 3 0 0 1-3-3a3 3 0 0 1-3-3z M8.5 12h.01 M12 16h.01 M15.5 14h.01"],
+  "Drinks": ["#93C5FD", "M6 4h12l-1.5 15a2 2 0 0 1-2 2h-5a2 2 0 0 1-2-2z M6.5 9h11"],
+};
+const OTHER_LOOK = ["#D6D3D1", "M4 6h16v12H4z M8 10h8 M8 14h5"];
+const lookOf = r => LOOK[catOf(r)] || OTHER_LOOK;
+const icon = (r, cls) => `<svg class="${cls}" viewBox="0 0 24 24" aria-hidden="true"><path d="${lookOf(r)[1]}"/></svg>`;
+const shortMeta = r => [r.time, r.serves ? "Serves " + r.serves : r.makes ? "Makes " + r.makes : ""].filter(Boolean).join(" · ");
+const addedAt = r => (r.db && r.db.created_at) || r.added || "";
+const cssUrl = u => `url('${String(u).replace(/['\\\n\r]/g, encodeURIComponent)}')`;
+const featureHtml = r => { const c = lookOf(r)[0], ph = r.photo;
+  return `<a class="feature${ph ? " hasphoto" : ""}" href="#${esc(r.id)}" style="background-color:${c}${ph ? `;background-image:${esc(cssUrl(ph))}` : ""}">
+    <div class="top"><span class="tag">Newest${catOf(r) !== OTHER ? " · " + esc(catOf(r)) : ""}</span>${ph ? "" : icon(r, "big")}</div>
+    <div><h2>${esc(r.title)}</h2>${shortMeta(r) ? `<p>${esc(shortMeta(r))}</p>` : blurbOf(r) ? `<p>${esc(blurbOf(r))}</p>` : ""}</div></a>`; };
+const tileHtml = r => `<a class="tile" href="#${esc(r.id)}"><span class="badge" style="background-color:${lookOf(r)[0]}${r.photo ? `;background-image:${esc(cssUrl(r.photo))}` : ""}">${r.photo ? "" : icon(r, "")}</span>
+  <span><h2>${esc(r.title)}</h2><p>${esc(r.time || r.makes || catOf(r))}</p></span></a>`;
 const home = () => {
   document.title = "Family Recipe Box";
   $("count").textContent = RECIPES.length === 1 ? "1 recipe" : RECIPES.length + " recipes";
   const used = [...new Set(RECIPES.map(catOf))].sort((x, y) => catOrder(x) - catOrder(y));
   if (CAT && !used.includes(CAT)) CAT = "";
   $("cats").innerHTML = used.length > 1 ? ["", ...used].map(c => `<button type="button" class="chip" data-cat="${esc(c)}" aria-pressed="${c === CAT}">${esc(c || "All")}</button>`).join("") : "";
-  $("cats").querySelectorAll(".chip").forEach(b => b.addEventListener("click", () => { CAT = b.dataset.cat; home(); }));
-  const byTitle = (x, y) => x.title.localeCompare(y.title);
-  let html;
-  if (!RECIPES.length) html = `<div class="item"><div class="tab">Empty</div><div class="paper"><h2>No recipes yet</h2></div></div>`;
-  else if (CAT) html = RECIPES.filter(r => catOf(r) === CAT).sort(byTitle).map(itemHtml).join("");
-  else if (used.length > 1) html = used.map(c => `<h2 class="group">${esc(c)}</h2>` + RECIPES.filter(r => catOf(r) === c).sort(byTitle).map(itemHtml).join("")).join("");
-  else html = [...RECIPES].sort(byTitle).map(itemHtml).join("");
-  $("list").innerHTML = html;
-  $("tip").textContent = safeUrl(CFG.formUrl) ? "Cooked something? Open its card and add a cooking note." : "";
+  // Redrawing the tabs keeps the tapped tab focused and in view.
+  $("cats").querySelectorAll(".chip").forEach((b, i) => b.addEventListener("click", () => { CAT = b.dataset.cat; home(); const n = $("cats").querySelectorAll(".chip")[i]; if (n) { n.focus({ preventScroll: true }); n.scrollIntoView && n.scrollIntoView({ block: "nearest", inline: "nearest" }); } }));
+  // The newest recipe in the chosen category gets the big card; the rest follow by name.
+  const shown = RECIPES.filter(r => !CAT || catOf(r) === CAT);
+  const newest = [...shown].sort((x, y) => String(addedAt(y)).localeCompare(String(addedAt(x))))[0];
+  const rest = shown.filter(r => r !== newest).sort((x, y) => x.title.localeCompare(y.title));
+  $("list").innerHTML = shown.length ? featureHtml(newest) + rest.map(tileHtml).join("") : `<p class="empty">No recipes yet.</p>`;
+  $("tip").textContent = "";
   $("addbtn").hidden = !canAdd();
   $("pendingtip").hidden = true;
   if (SB && FAMILY) SB.from("submissions").select("id", { count: "exact", head: true }).then(({ count }) => {
@@ -220,39 +240,58 @@ const home = () => {
   });
 };
 
+// Ingredients ticked off stay ticked while the page is open.
+const GOT = new Map();
+const CHECK = `<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12l5 5 9-10"/></svg>`;
+const ingChecks = (r, key, list) => `<ul class="ing">${list.map(([a, b], i) => { const k = key + i, on = (GOT.get(r.id) || new Set()).has(k);
+  return `<li><button type="button" data-k="${k}" aria-pressed="${on}"><span class="box">${CHECK}</span><span class="amt">${esc(a)}</span><span class="item">${esc(b)}</span></button></li>`; }).join("")}</ul>`;
+const gotLabel = r => { const n = (GOT.get(r.id) || new Set()).size; return n ? `${n} of ${(r.ingredients || []).length + (r.extra_ingredients || []).length} ready` : "Tap to check off"; };
 const detail = r => {
   document.title = r.title + " · Family Recipe Box";
-  $("dtab").textContent = r.title.charAt(0).toUpperCase();
-  const facts = [["Oven", r.oven], ["Total time", r.time], ["Serves", r.serves], ["Makes", r.makes]].filter(x => x[1]);
-  const catLine = catOf(r) !== OTHER ? esc(catOf(r)) + " · " : "";
-  const src = r.source ? "From " + (safeUrl(r.source_url) ? `<a href="${esc(r.source_url)}" rel="noopener">${esc(r.source)}</a>` : esc(r.source)) + " · " : "";
+  const [color] = lookOf(r);
+  const facts = [["Oven", r.oven], ["Time", r.time], ["Serves", r.serves], ["Makes", r.makes]].filter(x => x[1]);
+  const src = r.source ? "From " + (safeUrl(r.source_url) ? `<a href="${esc(r.source_url)}" rel="noopener">${esc(r.source)}</a>` : esc(r.source)) : "";
   const notes = notesOf(r), link = formLink(r);
-  $("sheet").innerHTML = `${r.photo ? `<img class="photo" src="${esc(r.photo)}" alt="${esc(r.title)}">` : ""}<h2>${esc(r.title)}</h2>
-    <p class="src">${catLine}${src}${esc(metaOf(r))}</p>
-    ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
-    <div class="facts">${facts.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
-    <h3>Ingredients</h3>${ingList(r.ingredients || [])}
-    <h3>Steps</h3>${stepList(r.steps || [])}
-    ${r.extra_title ? `<h3>${esc(r.extra_title)}</h3>${ingList(r.extra_ingredients || [])}${stepList(r.extra_steps || [])}` : ""}
-    <h3>Cooking notes</h3>
-    ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : "Note"}</p><p>${esc(n.text)}</p><p class="by">${n.name ? esc(n.name) + " · " : ""}${n.added ? "Added " + esc(day(n.added)) : ""}${SB && FAMILY && n.dbid ? ` · <button type="button" class="linkbtn delnote" data-id="${esc(n.dbid)}">Delete</button>` : ""}</p></div>`).join("")
-      : `<p class="empty">No cooking notes yet.</p>`}
-    ${SB ? sbNoteHtml(r) : canNote() ? noteFormHtml(r) : link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
+  const metaLine = [src, esc(metaOf(r))].filter(Boolean).join(" · ");
+  $("sheet").style.setProperty("--cat", color);
+  $("sheet").innerHTML = `<header class="head" style="background:${color}">
+      <div class="bar"><a class="round" href="#" aria-label="Back to all recipes"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a><img class="tin" src="img/tin.jpg" alt=""></div>
+      ${r.photo ? `<img class="photo" src="${esc(r.photo)}" alt="${esc(r.title)}">` : icon(r, "big")}
+      <div>${catOf(r) !== OTHER ? `<span class="kicker">${esc(catOf(r))}</span>` : ""}<h1>${esc(r.title)}</h1>${blurbOf(r) ? `<p class="blurb">${esc(blurbOf(r))}</p>` : ""}</div>
+      ${facts.length ? `<div class="facts">${facts.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join("")}</div>` : ""}
+    </header>
+    <div class="body">
+      ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
+      <section><div class="secthead"><h2>Ingredients</h2><span id="gotlabel">${gotLabel(r)}</span></div>${ingChecks(r, "a", r.ingredients || [])}</section>
+      <section><h2 class="secthead">Steps</h2>${stepList(r.steps || [])}</section>
+      ${r.extra_title ? `<section class="batch"><h2>${esc(r.extra_title)}</h2>${ingChecks(r, "b", r.extra_ingredients || [])}${stepList(r.extra_steps || [])}</section>` : ""}
+      <section class="notes"><h2>Family notes</h2>
+      ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : n.added ? esc(day(n.added)) : "Note"}</p><p>${esc(n.text)}</p>${n.name || (SB && FAMILY && n.dbid) ? `<p class="by">${n.name ? esc(n.name) : ""}${n.name && SB && FAMILY && n.dbid ? " · " : ""}${SB && FAMILY && n.dbid ? `<button type="button" class="linkbtn delnote" data-id="${esc(n.dbid)}">Delete</button>` : ""}</p>` : ""}</div>`).join("")
+        : `<p class="empty">No notes yet.</p>`}
+      ${SB ? sbNoteHtml(r) : canNote() ? noteFormHtml(r) : link ? `<a class="btn" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.</p>` : ""}
+      </section>
+      ${metaLine ? `<p class="src">${metaLine}</p>` : ""}
+    </div>`;
+  $("sheet").querySelectorAll(".ing button").forEach(b => b.onclick = () => {
+    const set = GOT.get(r.id) || new Set(); GOT.set(r.id, set);
+    const k = b.dataset.k; set.has(k) ? set.delete(k) : set.add(k);
+    b.setAttribute("aria-pressed", set.has(k)); $("gotlabel").textContent = gotLabel(r);
+  });
   if (SB) wireSbDetail(r); else if (canNote()) wireNoteForm(r);
 };
 
 // ---------- Supabase: notes, editing and deleting on the recipe card ----------
 const sbNoteHtml = r => {
-  if (!FAMILY) return `<p class="small">${USER ? "Only family members can add notes." : "Family members can sign in at the top of the page to add a note, edit or delete."}</p>`;
+  if (!FAMILY) return `<p class="small">${USER ? "Only family members can add notes." : "Family members can sign in on the main page to add a note, edit or delete."}</p>`;
   return `<form class="noteform" id="sbnoteform">
-    <label for="n_note">Add a cooking note</label>
-    <textarea id="n_note" rows="3" required placeholder="How did it turn out? Anything you'd change?"></textarea>
+    <label for="n_note">Add a note</label>
+    <textarea id="n_note" rows="3" required placeholder="How did it turn out? Anything to change next time?"></textarea>
     <label for="n_cooked">When you cooked it (optional)</label><input id="n_cooked" type="date">
     <label for="n_name">Your name</label><input id="n_name" autocomplete="name">
-    <button class="addnote" type="submit" id="n_send">Add note</button>
+    <button class="btn" type="submit" id="n_send">Save note</button>
     <p class="small" id="n_msg" role="status"></p>
   </form>
-  <div class="tools"><a class="addnote" href="#edit/${esc(r.id)}">Edit recipe</a> <button type="button" class="addnote danger" id="delrecipe">Delete recipe</button></div>`;
+  </section><section class="tools"><a class="btn ghost" href="#edit/${esc(r.id)}">Edit recipe</a> <button type="button" class="btn danger" id="delrecipe">Delete recipe</button>`;
 };
 const wireSbDetail = r => {
   document.querySelectorAll(".delnote").forEach(b => b.onclick = async () => {
@@ -285,10 +324,10 @@ const canNote = () => safeUrl(CFG.notesFormUrl) && CFG.notesFormFields && CFG.no
 const noteFormHtml = r => { const F = CFG.notesFormFields; return `<form class="noteform" id="noteform" method="post" target="rb_note_sink"
       action="${esc(CFG.notesFormUrl.replace(/\/(viewform|formResponse)?$/, "") + "/formResponse")}">
     <input type="hidden" name="${esc(F.recipe)}" value="${esc(r.title)}">
-    <label for="n_note">Add a cooking note</label>
-    <textarea id="n_note" name="${esc(F.note)}" rows="3" required placeholder="How did it turn out? Anything you'd change?"></textarea>
+    <label for="n_note">Add a note</label>
+    <textarea id="n_note" name="${esc(F.note)}" rows="3" required placeholder="How did it turn out? Anything to change next time?"></textarea>
     ${F.name ? `<label for="n_name">Your name</label><input id="n_name" name="${esc(F.name)}" autocomplete="name">` : ""}
-    <button class="addnote" type="submit" id="n_send">Add note</button>
+    <button class="btn" type="submit" id="n_send">Save note</button>
     <p class="small" id="n_msg" role="status"></p>
   </form>`; };
 let noteSending = null;
@@ -394,7 +433,7 @@ const renderPending = async () => {
   box.innerHTML = `<h3>Waiting for your OK</h3>` + data.map(s => `<div class="note"><p class="when">${esc((s.recipe || {}).name || "Untitled")}</p>
     <p class="by">${s.submitted_by ? "From " + esc(s.submitted_by) + " · " : ""}Sent ${esc(day(localIso(s.created_at)))}</p>
     <p class="small">${esc(((s.recipe || {}).ingredients || "").split("\n").slice(0, 3).join(", "))}…</p>
-    <button type="button" class="addnote" data-ok="${esc(s.id)}">Approve</button> <button type="button" class="linkbtn" data-no="${esc(s.id)}">Discard</button></div>`).join("");
+    <button type="button" class="btn" data-ok="${esc(s.id)}">Approve</button> <button type="button" class="linkbtn" data-no="${esc(s.id)}">Discard</button></div>`).join("");
   box.querySelectorAll("[data-ok]").forEach(b => b.onclick = async () => {
     const s = data.find(x => String(x.id) === b.dataset.ok); const row = cleanRow(s.recipe || {}); if (!row.name) return;
     const id = uniqueId(row.name);
