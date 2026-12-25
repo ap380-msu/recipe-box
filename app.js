@@ -3,9 +3,10 @@ const CFG = window.RECIPE_BOX_CONFIG || {};
 const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const BLURB_MAX = 60;
+let MYREQUEST = null;
 let RECIPES = [], NOTES = [], fromSheet = false;
 // Supabase (the family database). Used when config.js has its address and publishable key.
-let SB = null, USER = null, FAMILY = false;
+let SB = null, USER = null, FAMILY = false, ADMIN = false;
 
 // ---------- Reading a published Google Sheet tab (CSV) ----------
 const parseCsv = text => {
@@ -124,8 +125,13 @@ const sbInit = async () => {
   } catch (e) { SB = null; return false; }
 };
 const setUser = async session => {
-  USER = (session && session.user) || null; FAMILY = false;
-  if (USER) { try { const { data } = await SB.rpc("is_family"); FAMILY = data === true; } catch (e) { FAMILY = false; } }
+  USER = (session && session.user) || null; FAMILY = false; ADMIN = false; MYREQUEST = null;
+  if (USER) {
+    try { const { data } = await SB.rpc("is_family"); FAMILY = data === true; } catch (e) { FAMILY = false; }
+    // is_admin and join_requests come from supabase/5-join.sql; before it runs, both quietly come back empty.
+    if (FAMILY) { try { const { data } = await SB.rpc("is_admin"); ADMIN = data === true; } catch (e) { ADMIN = false; } }
+    else { try { const { data } = await SB.from("join_requests").select("name,created_at").limit(1); MYREQUEST = (data && data[0]) || null; } catch (e) { MYREQUEST = null; } }
+  }
   renderAuth();
 };
 const renderAuth = () => {
@@ -133,8 +139,20 @@ const renderAuth = () => {
   if (!SB) { box.hidden = true; return; }
   box.hidden = false; box.classList.remove("open");
   if (USER) {
-    box.innerHTML = `<span>Signed in as ${esc(USER.email || "")}${FAMILY ? "" : ", which isn't on the family list"}.</span> <button type="button" class="linkbtn" id="signout">Sign out</button>`;
+    box.innerHTML = `<span>Signed in as ${esc(USER.email || "")}${FAMILY ? "" : ", which isn't on the family list yet"}.</span>${ADMIN ? ` <a class="linkbtn" href="#family">Family list</a> ·` : ""} <button type="button" class="linkbtn" id="signout">Sign out</button>
+      ${FAMILY ? "" : MYREQUEST ? `<div class="joinbox"><p>Thanks, ${esc(MYREQUEST.name)}. Your request to join is waiting for a family member to approve it. Once they do, reload this page.</p></div>`
+        : `<div class="joinbox"><p>Ask to join and a family member can approve you. Then you can add recipes and notes.</p>
+          <form id="joinform"><label for="joinname">Your name</label><input id="joinname" autocomplete="name" maxlength="80" required>
+          <button class="btn" type="submit">Ask to join</button><span class="small" id="joinmsg" role="status"></span></form></div>`}`;
+    box.classList.toggle("open", !FAMILY);
     $("signout").onclick = async () => { await SB.auth.signOut(); };
+    if ($("joinform")) $("joinform").onsubmit = async e => {
+      e.preventDefault(); const name = $("joinname").value.trim(); if (!name) return;
+      $("joinmsg").textContent = "Sending…";
+      const { error } = await SB.from("join_requests").insert({ email: String(USER.email || "").toLowerCase(), name });
+      if (error && error.code !== "23505") { $("joinmsg").textContent = "That didn't send: " + error.message; return; }
+      MYREQUEST = { name }; renderAuth();
+    };
     return;
   }
   box.innerHTML = `<button type="button" class="linkbtn" id="signin">Family sign in</button>
@@ -240,8 +258,14 @@ const home = () => {
   $("tip").textContent = "";
   $("addbtn").hidden = !canAdd();
   $("pendingtip").hidden = true;
-  if (SB && FAMILY) SB.from("submissions").select("id", { count: "exact", head: true }).then(({ count }) => {
-    if (count) { $("pendingtip").hidden = false; $("pendingtip").innerHTML = `<a href="#add">${count === 1 ? "1 suggested recipe is" : count + " suggested recipes are"} waiting for your OK</a>`; }
+  if (SB && FAMILY) Promise.all([
+    SB.from("submissions").select("id", { count: "exact", head: true }),
+    ADMIN ? SB.from("join_requests").select("id", { count: "exact", head: true }) : Promise.resolve({ count: 0 }),
+  ]).then(([s, j]) => {
+    const bits = [];
+    if (s.count) bits.push(`<a href="#add">${s.count === 1 ? "1 suggested recipe is" : s.count + " suggested recipes are"} waiting for your OK</a>`);
+    if (j.count) bits.push(`<a href="#family">${j.count === 1 ? "1 person asked" : j.count + " people asked"} to join</a>`);
+    if (bits.length) { $("pendingtip").hidden = false; $("pendingtip").innerHTML = bits.join(" · "); }
   });
 };
 
@@ -553,13 +577,31 @@ const renderPending = async () => {
   });
 };
 
+// ---------- Family list: approvers say yes or no to people who asked to join ----------
+const familyPage = async () => {
+  document.title = "Family list · Family Recipe Box"; $("familymsg").textContent = "";
+  const [req, mem] = await Promise.all([SB.from("join_requests").select("*").order("created_at"), SB.from("family").select("*").order("added_at")]);
+  const me = String(USER.email || "").toLowerCase();
+  $("joinlist").innerHTML = `<h2>Asking to join</h2>` + ((req.data || []).length ? req.data.map(q => `<div class="person"><span><b>${esc(q.name)}</b><span class="small">${esc(q.email)} · asked ${esc(day(localIso(q.created_at)))}</span></span>
+      <span class="phototools"><button type="button" class="minibtn" data-yes="${esc(q.id)}">Approve</button><button type="button" class="minibtn" data-no="${esc(q.id)}">Decline</button></span></div>`).join("")
+    : `<p class="empty">Nobody is waiting right now.</p>`);
+  $("memberlist").innerHTML = `<h2>On the list</h2>` + (mem.data || []).map(m => `<div class="person"><span><b>${esc(m.name || m.email)}</b><span class="small">${m.name ? esc(m.email) + " · " : ""}${m.is_admin ? "Approver" : "Family"}</span></span>
+      ${String(m.email).toLowerCase() === me ? `<span class="small">You</span>` : `<button type="button" class="minibtn" data-remove="${esc(m.email)}">Remove</button>`}</div>`).join("");
+  const act = async (fn, args, done) => { $("familymsg").textContent = "Saving…"; const { error } = await SB.rpc(fn, args);
+    $("familymsg").textContent = error ? "That didn't save: " + error.message : done; if (!error) { const keep = $("familymsg").textContent; await familyPage(); $("familymsg").textContent = keep; } };
+  document.querySelectorAll("[data-yes]").forEach(b => b.onclick = () => act("approve_join", { request_id: +b.dataset.yes }, "Approved. They can add recipes the next time they open or reload the site."));
+  document.querySelectorAll("#joinlist [data-no]").forEach(b => b.onclick = () => { if (confirm("Decline this request?")) act("decline_join", { request_id: +b.dataset.no }, "Declined."); });
+  document.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => { if (confirm(`Take ${b.dataset.remove} off the family list? They'll still be able to read recipes.`)) act("remove_member", { member_email: b.dataset.remove }, "Removed."); });
+};
+
 { const v = $("viewer"); if (v) v.addEventListener("click", () => v.close()); }
 const current = () => RECIPES.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
 const route = () => {
   const editId = SB && FAMILY && location.hash.startsWith("#edit/") ? decodeURIComponent(location.hash.slice(6)) : "";
-  const adding = (location.hash === "#add" && canAdd()) || !!editId; const r = adding ? null : current();
-  $("home").hidden = !!r || adding; $("detail").hidden = !r; $("add").hidden = !adding;
-  adding ? addPage(editId) : r ? detail(r) : home(); window.scrollTo(0, 0);
+  const fam = location.hash === "#family" && SB && ADMIN;
+  const adding = !fam && ((location.hash === "#add" && canAdd()) || !!editId); const r = adding || fam ? null : current();
+  $("home").hidden = !!r || adding || fam; $("detail").hidden = !r; $("add").hidden = !adding; $("familypage").hidden = !fam;
+  fam ? familyPage() : adding ? addPage(editId) : r ? detail(r) : home(); window.scrollTo(0, 0);
 };
 addEventListener("hashchange", route);
 load().then(route).catch(() => { $("count").textContent = "The recipes didn't load. Try again in a moment."; });

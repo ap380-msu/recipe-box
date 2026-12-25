@@ -150,6 +150,18 @@ button,input,textarea,select{font:inherit;color:inherit}
 .checkme{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px;padding:12px 14px;border-radius:16px;background:#2A2410;border:1px solid #6B5A1E;color:#FDE68A;font-size:14px}
 .checkme .minibtn{color:#FDE68A;border-color:#6B5A1E}
 
+/* Family list and asking to join */
+#joinlist,#memberlist{margin-top:24px}
+#joinlist h2,#memberlist h2{font:600 20px "Space Grotesk",sans-serif;margin:0 0 8px}
+.person{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:8px 12px;padding:12px 0;border-bottom:1px solid #22252B}
+.person b{display:block;font-weight:600}
+.person span.small{margin:0}
+.person .phototools{flex:none}
+.joinbox{flex-basis:100%;margin-top:8px;padding:14px;border-radius:16px;background:var(--card);border:1px solid var(--line)}
+.joinbox p{margin:0 0 8px;color:var(--text)}
+.joinbox label{display:block;font-weight:600;color:var(--text);margin-bottom:6px}
+.joinbox input{display:block;width:100%;font-size:16px;padding:10px 12px;border-radius:12px;border:1px solid var(--line2);background:var(--bg);margin-bottom:8px}
+
 [hidden]{display:none!important}
 @media (min-width:700px){.hero{font-size:52px}.head{border-radius:0 0 32px 32px;padding-left:max(20px,calc((100% - 760px)/2));padding-right:max(20px,calc((100% - 760px)/2))}.feature{min-height:260px}}
 @media print{:root{color-scheme:light}body{background:#fff;color:#000}.bar,.btn,.noteform,.tools,.small,.cats{display:none!important}.head{color:#000;background:none!important;padding:0}.big{display:none}.ing button{border-color:#ddd}.steps li{color:#000}.note{background:none;border-color:#ccc}}
