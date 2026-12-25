@@ -4,6 +4,8 @@ const $ = id => document.getElementById(id);
 const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 const BLURB_MAX = 60;
 let RECIPES = [], NOTES = [], fromSheet = false;
+// Supabase (the family database). Used when config.js has its address and publishable key.
+let SB = null, USER = null, FAMILY = false;
 
 // ---------- Reading a published Google Sheet tab (CSV) ----------
 const parseCsv = text => {
@@ -62,6 +64,7 @@ const dedupe = notes => { const seen = new Set(); return notes.filter(n => { con
 const fetchCsv = async url => { const r = await fetch(url, { cache: "no-store" }); if (!r.ok) throw new Error(r.status); return parseCsv(await r.text()); };
 
 const load = async () => {
+  if (await sbInit()) { try { await sbReload(); fromSheet = true; return; } catch (e) { /* fall back to the sheet or the backup copy */ } }
   // Recipes come from the sheet's Recipes tab, or from data/recipes.json if that fails.
   // Notes come from every note tab that loads; the backup copy's notes are added only if a note tab failed.
   const noteUrls = [].concat(CFG.notesCsv || []).filter(Boolean);
@@ -83,6 +86,86 @@ const load = async () => {
   RECIPES = recipes;
   NOTES = dedupe([...sheetNotes, ...(allTabsLoaded ? [] : ((await getBackup()).notes || []))]);
 };
+
+// ---------- Supabase: loading, signing in ----------
+const sbOn = () => !!(CFG.supabaseUrl && CFG.supabaseKey);
+const loadScript = src => new Promise((ok, no) => { const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = no; document.head.appendChild(s); });
+const localIso = s => { if (!s) return ""; const t = new Date(s); if (isNaN(t)) return ""; return `${t.getFullYear()}-${p2(t.getMonth() + 1)}-${p2(t.getDate())}T${p2(t.getHours())}:${p2(t.getMinutes())}`; };
+const photoUrl = path => path ? SB.storage.from("recipe-photos").getPublicUrl(path).data.publicUrl : "";
+const recipeFromDb = d => ({
+  id: d.id, title: d.name, blurb: d.blurb || "", category: d.category || "", source: d.source || "", source_url: d.source_url || "",
+  added: localIso(d.created_at).slice(0, 10), oven: d.oven || "", time: d.time || "", serves: d.serves || "", makes: d.makes || "",
+  card_note: d.card_note || "", ingredients: ingLines(d.ingredients), steps: lines(d.steps),
+  extra_title: d.batch_title || "", extra_ingredients: ingLines(d.batch_ingredients), extra_steps: lines(d.batch_steps),
+  photo: photoUrl(d.photo_path), db: d,
+});
+const noteFromDb = d => ({ dbid: d.id, recipe: d.recipe_id, cooked: localIso(d.cooked_at), added: localIso(d.created_at).slice(0, 10), name: d.name || "", text: d.note });
+const sbReload = async () => {
+  const [r, n] = await Promise.all([SB.from("recipes").select("*"), SB.from("notes").select("*")]);
+  if (r.error || n.error) throw (r.error || n.error);
+  RECIPES = r.data.map(recipeFromDb); NOTES = n.data.map(noteFromDb);
+};
+const sbInit = async () => {
+  if (!sbOn()) return false;
+  try {
+    await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
+    SB = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { flowType: "pkce", detectSessionInUrl: true, persistSession: true } });
+    const { data } = await SB.auth.getSession();
+    await setUser(data && data.session);
+    // The sign-in link comes back with ?code=… in the address; tidy it away once signed in.
+    if (/[?&]code=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
+    SB.auth.onAuthStateChange((event, session) => {
+      if (event === "INITIAL_SESSION") return;
+      setTimeout(() => setUser(session).then(() => route()), 0);
+    });
+    return true;
+  } catch (e) { SB = null; return false; }
+};
+const setUser = async session => {
+  USER = (session && session.user) || null; FAMILY = false;
+  if (USER) { try { const { data } = await SB.rpc("is_family"); FAMILY = data === true; } catch (e) { FAMILY = false; } }
+  renderAuth();
+};
+const renderAuth = () => {
+  const box = $("auth"); if (!box) return;
+  if (!SB) { box.hidden = true; return; }
+  box.hidden = false;
+  if (USER) {
+    box.innerHTML = `<span>Signed in as ${esc(USER.email || "")}${FAMILY ? "" : ", which isn't on the family list"}.</span> <button type="button" class="linkbtn" id="signout">Sign out</button>`;
+    $("signout").onclick = async () => { await SB.auth.signOut(); };
+    return;
+  }
+  box.innerHTML = `<button type="button" class="linkbtn" id="signin">Family sign in</button>
+    <form id="signinform" hidden><label for="signinemail">Your email</label><input id="signinemail" type="email" autocomplete="email" required>
+    <button class="addbtn" type="submit">Email me a sign-in link</button><span class="small" id="signinmsg" role="status"></span></form>`;
+  $("signin").onclick = () => { $("signinform").hidden = !$("signinform").hidden; if (!$("signinform").hidden) $("signinemail").focus(); };
+  $("signinform").onsubmit = async e => {
+    e.preventDefault(); const msg = $("signinmsg"); msg.textContent = "Sending…";
+    const { error } = await SB.auth.signInWithOtp({ email: $("signinemail").value.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+    msg.textContent = error ? "That link couldn't be sent: " + error.message : "Check your email for a sign-in link, then open it on this phone or computer.";
+  };
+};
+
+// Shrinks a photo to at most 1600 pixels on its long side before upload, so the free storage lasts.
+const shrinkPhoto = file => new Promise((ok, no) => {
+  const img = new Image(); const url = URL.createObjectURL(file);
+  img.onload = () => { const k = Math.min(1, 1600 / Math.max(img.width, img.height)); const c = document.createElement("canvas");
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k); c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+    URL.revokeObjectURL(url); c.toBlob(b => b ? ok(b) : no(new Error("photo")), "image/jpeg", 0.85); };
+  img.onerror = () => { URL.revokeObjectURL(url); no(new Error("That photo couldn't be read.")); };
+  img.src = url;
+});
+const uploadPhoto = async (id, file) => {
+  const blob = await shrinkPhoto(file); const path = `${id}/${Date.now()}.jpg`;
+  const { error } = await SB.storage.from("recipe-photos").upload(path, blob, { contentType: "image/jpeg" });
+  if (error) throw error; return path;
+};
+const uniqueId = name => { const base = slug(name) || "recipe"; let id = base, n = 2; while (RECIPES.some(r => r.id === id)) id = `${base}-${n++}`; return id; };
+const ROW_KEYS = ["name", "blurb", "category", "source", "source_url", "oven", "time", "serves", "makes", "ingredients", "steps", "card_note", "batch_title", "batch_ingredients", "batch_steps"];
+const FORM_TO_ROW = { extra_title: "batch_title", extra_ingredients: "batch_ingredients", extra_steps: "batch_steps" };
+const cleanRow = src => { const row = {}; for (const k of ROW_KEYS) { const v = String(src[k] ?? "").trim(); row[k] = v || null; }
+  row.ingredients = row.ingredients || ""; row.steps = row.steps || ""; if (row.category && !CATS.includes(row.category)) row.category = null;
+  if (row.blurb) row.blurb = row.blurb.slice(0, BLURB_MAX); return row; };
 
 // ---------- Showing the recipes ----------
 const loc = navigator.language || "en-US";
@@ -131,6 +214,10 @@ const home = () => {
   $("list").innerHTML = html;
   $("tip").textContent = safeUrl(CFG.formUrl) ? "Cooked something? Open its card and add a cooking note." : "";
   $("addbtn").hidden = !canAdd();
+  $("pendingtip").hidden = true;
+  if (SB && FAMILY) SB.from("submissions").select("id", { count: "exact", head: true }).then(({ count }) => {
+    if (count) { $("pendingtip").hidden = false; $("pendingtip").innerHTML = `<a href="#add">${count === 1 ? "1 suggested recipe is" : count + " suggested recipes are"} waiting for your OK</a>`; }
+  });
 };
 
 const detail = r => {
@@ -140,7 +227,7 @@ const detail = r => {
   const catLine = catOf(r) !== OTHER ? esc(catOf(r)) + " · " : "";
   const src = r.source ? "From " + (safeUrl(r.source_url) ? `<a href="${esc(r.source_url)}" rel="noopener">${esc(r.source)}</a>` : esc(r.source)) + " · " : "";
   const notes = notesOf(r), link = formLink(r);
-  $("sheet").innerHTML = `<h2>${esc(r.title)}</h2>
+  $("sheet").innerHTML = `${r.photo ? `<img class="photo" src="${esc(r.photo)}" alt="${esc(r.title)}">` : ""}<h2>${esc(r.title)}</h2>
     <p class="src">${catLine}${src}${esc(metaOf(r))}</p>
     ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
     <div class="facts">${facts.map(([k, v]) => `<div><b>${esc(v)}</b><span>${esc(k)}</span></div>`).join("")}</div>
@@ -148,10 +235,49 @@ const detail = r => {
     <h3>Steps</h3>${stepList(r.steps || [])}
     ${r.extra_title ? `<h3>${esc(r.extra_title)}</h3>${ingList(r.extra_ingredients || [])}${stepList(r.extra_steps || [])}` : ""}
     <h3>Cooking notes</h3>
-    ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : "Note"}</p><p>${esc(n.text)}</p><p class="by">${n.name ? esc(n.name) + " · " : ""}${n.added ? "Added " + esc(day(n.added)) : ""}</p></div>`).join("")
+    ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : "Note"}</p><p>${esc(n.text)}</p><p class="by">${n.name ? esc(n.name) + " · " : ""}${n.added ? "Added " + esc(day(n.added)) : ""}${SB && FAMILY && n.dbid ? ` · <button type="button" class="linkbtn delnote" data-id="${esc(n.dbid)}">Delete</button>` : ""}</p></div>`).join("")
       : `<p class="empty">No cooking notes yet.</p>`}
-    ${canNote() ? noteFormHtml(r) : link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
-  if (canNote()) wireNoteForm(r);
+    ${SB ? sbNoteHtml(r) : canNote() ? noteFormHtml(r) : link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
+  if (SB) wireSbDetail(r); else if (canNote()) wireNoteForm(r);
+};
+
+// ---------- Supabase: notes, editing and deleting on the recipe card ----------
+const sbNoteHtml = r => {
+  if (!FAMILY) return `<p class="small">${USER ? "Only family members can add notes." : "Family members can sign in at the top of the page to add a note, edit or delete."}</p>`;
+  return `<form class="noteform" id="sbnoteform">
+    <label for="n_note">Add a cooking note</label>
+    <textarea id="n_note" rows="3" required placeholder="How did it turn out? Anything you'd change?"></textarea>
+    <label for="n_cooked">When you cooked it (optional)</label><input id="n_cooked" type="date">
+    <label for="n_name">Your name</label><input id="n_name" autocomplete="name">
+    <button class="addnote" type="submit" id="n_send">Add note</button>
+    <p class="small" id="n_msg" role="status"></p>
+  </form>
+  <div class="tools"><a class="addnote" href="#edit/${esc(r.id)}">Edit recipe</a> <button type="button" class="addnote danger" id="delrecipe">Delete recipe</button></div>`;
+};
+const wireSbDetail = r => {
+  document.querySelectorAll(".delnote").forEach(b => b.onclick = async () => {
+    if (!confirm("Delete this note? This can't be undone.")) return;
+    const { error } = await SB.from("notes").delete().eq("id", b.dataset.id);
+    if (error) { alert("That note couldn't be deleted: " + error.message); return; }
+    await sbReload(); detail(r);
+  });
+  if (!FAMILY) return;
+  try { const saved = localStorage.getItem("rb_name"); if (saved) $("n_name").value = saved; } catch (e) {}
+  $("sbnoteform").onsubmit = async e => {
+    e.preventDefault(); $("n_send").disabled = true; $("n_msg").textContent = "Saving…";
+    const name = $("n_name").value.trim(); try { if (name) localStorage.setItem("rb_name", name); } catch (e2) {}
+    const d = $("n_cooked").value;
+    const { error } = await SB.from("notes").insert({ recipe_id: r.id, note: $("n_note").value.trim(), cooked_at: d ? new Date(d + "T12:00:00").toISOString() : null, name: name || null, added_by: USER.email });
+    if (error) { $("n_send").disabled = false; $("n_msg").textContent = "That note didn't save: " + error.message; return; }
+    await sbReload(); detail(r); $("n_msg").textContent = "Added. Thanks!";
+  };
+  $("delrecipe").onclick = async () => {
+    if (!confirm(`Delete ${r.title} and its notes? This can't be undone.`)) return;
+    const { error } = await SB.from("recipes").delete().eq("id", r.id);
+    if (error) { alert("That recipe couldn't be deleted: " + error.message); return; }
+    if (r.db && r.db.photo_path) await SB.storage.from("recipe-photos").remove([r.db.photo_path]);
+    await sbReload(); location.hash = "";
+  };
 };
 
 // ---------- Adding a cooking note on the recipe's own card (sent to the notes Google Form) ----------
@@ -195,17 +321,19 @@ const ADD_FIELDS = [
   ["extra_title", "Batch title", { hint: "Double batch", extra: true }], ["extra_ingredients", "Batch ingredients", { long: true, extra: true }],
   ["extra_steps", "Batch steps", { long: true, extra: true }],
 ];
-const canAdd = () => safeUrl(CFG.recipeFormUrl) && CFG.recipeFormFields && CFG.recipeFormFields.name;
+const canAdd = () => !!SB || (safeUrl(CFG.recipeFormUrl) && CFG.recipeFormFields && CFG.recipeFormFields.name);
+let EDITING = null;
 let addBuilt = false, addSending = false;
 const buildAdd = () => {
   if (addBuilt) return; addBuilt = true;
-  const box = ([k, label, o = {}]) => { const name = CFG.recipeFormFields[k]; if (!name) return "";
+  const box = ([k, label, o = {}]) => { const name = SB ? k : (CFG.recipeFormFields || {})[k]; if (!name) return "";
     const at = `id="f_${k}" name="${esc(name)}" ${o.required ? "required" : ""} ${o.max ? `maxlength="${o.max}"` : ""} placeholder="${esc(o.hint || "")}"`;
     if (o.choices) return `<label for="f_${k}">${esc(label)}</label><select id="f_${k}" name="${esc(name)}"><option value="">Choose one</option>${CATS.map(c => `<option>${esc(c)}</option>`).join("")}</select>`;
     return `<label for="f_${k}">${esc(label)}${o.required ? " *" : ""}</label>` + (o.long ? `<textarea ${at} rows="5"></textarea>` : `<input ${at} type="${o.type || "text"}">`); };
   $("fields").innerHTML = ADD_FIELDS.filter(f => !(f[2] || {}).extra).map(box).join("");
   $("extrafields").innerHTML = ADD_FIELDS.filter(f => (f[2] || {}).extra).map(box).join("");
   const form = $("addform");
+  if (SB) { buildSbAdd(form); return; }
   form.action = CFG.recipeFormUrl.replace(/\/(viewform|formResponse)?$/, "") + "/formResponse";
   form.addEventListener("submit", () => { addSending = true; $("addsend").disabled = true; $("addmsg").textContent = "Sending…"; });
   // The form's answer lands in the hidden frame; when it loads, the recipe has been sent.
@@ -216,16 +344,76 @@ const buildAdd = () => {
     $("addmsg").textContent = `Added${name ? " " + name : ""}. It shows in the recipe list within a few minutes.`;
   });
 };
-const addPage = () => {
-  document.title = "Add a recipe · Family Recipe Box";
+const addPage = (editId) => {
   buildAdd();
+  if (!SB) { document.title = "Add a recipe · Family Recipe Box"; return; }
+  EDITING = editId ? RECIPES.find(x => x.id === editId) || null : null;
+  const f = $("addform"); f.reset(); $("addmsg").textContent = "";
+  $("addtitle").textContent = EDITING ? "Edit " + EDITING.title : "Add a recipe";
+  document.title = (EDITING ? "Edit recipe" : "Add a recipe") + " · Family Recipe Box";
+  $("addsend").textContent = EDITING ? "Save changes" : FAMILY ? "Add recipe" : "Send for the family to approve";
+  $("addnote").textContent = FAMILY ? "Boxes with * are needed. Everything else is optional."
+    : "You're not signed in, so a family member will look this over before it shows up. Boxes with * are needed.";
+  $("photorow").hidden = !FAMILY; $("submitterrow").hidden = FAMILY;
+  if (EDITING) { const d = EDITING.db || {}; for (const [k] of ADD_FIELDS) { const el = $("f_" + k); if (el) el.value = d[FORM_TO_ROW[k] || (k === "source_url" ? "source_url" : k)] ?? ""; }
+    if ($("f_name")) $("f_name").value = d.name || ""; }
+  renderPending();
+};
+const buildSbAdd = form => {
+  form.removeAttribute("action"); form.removeAttribute("target");
+  $("fields").insertAdjacentHTML("beforeend", `<div id="photorow" hidden><label for="f_photo">Photo (optional)</label><input id="f_photo" type="file" accept="image/*"></div>
+    <div id="submitterrow" hidden><label for="f_submitter">Your name</label><input id="f_submitter" autocomplete="name"></div>`);
+  form.addEventListener("submit", async e => {
+    e.preventDefault();
+    const src = {}; for (const [k] of ADD_FIELDS) { const el = $("f_" + k); if (el) src[FORM_TO_ROW[k] || k] = el.value; }
+    const row = cleanRow(src); if (!row.name) return;
+    $("addsend").disabled = true; $("addmsg").textContent = "Saving…";
+    try {
+      if (FAMILY) {
+        const id = EDITING ? EDITING.id : uniqueId(row.name);
+        const file = $("f_photo").files[0]; if (file) row.photo_path = await uploadPhoto(id, file);
+        const res = EDITING ? await SB.from("recipes").update(row).eq("id", id) : await SB.from("recipes").insert({ ...row, id, added_by: USER.email });
+        if (res.error) throw res.error;
+        await sbReload(); location.hash = "#" + id;
+      } else {
+        const { error } = await SB.from("submissions").insert({ recipe: row, submitted_by: $("f_submitter").value.trim() || null });
+        if (error) throw error;
+        form.reset(); $("addmsg").textContent = `Thanks! A family member will look over ${row.name} and add it.`;
+      }
+    } catch (err) { $("addmsg").textContent = "That didn't save: " + (err.message || err); }
+    $("addsend").disabled = false;
+  });
+};
+// Recipes waiting for approval, shown to family on the Add a recipe page.
+const renderPending = async () => {
+  const box = $("pending"); if (!box) return;
+  if (!SB || !FAMILY || EDITING) { box.hidden = true; return; }
+  const { data, error } = await SB.from("submissions").select("*").order("created_at");
+  if (error || !data.length) { box.hidden = true; return; }
+  box.hidden = false;
+  box.innerHTML = `<h3>Waiting for your OK</h3>` + data.map(s => `<div class="note"><p class="when">${esc((s.recipe || {}).name || "Untitled")}</p>
+    <p class="by">${s.submitted_by ? "From " + esc(s.submitted_by) + " · " : ""}Sent ${esc(day(localIso(s.created_at)))}</p>
+    <p class="small">${esc(((s.recipe || {}).ingredients || "").split("\n").slice(0, 3).join(", "))}…</p>
+    <button type="button" class="addnote" data-ok="${esc(s.id)}">Approve</button> <button type="button" class="linkbtn" data-no="${esc(s.id)}">Discard</button></div>`).join("");
+  box.querySelectorAll("[data-ok]").forEach(b => b.onclick = async () => {
+    const s = data.find(x => String(x.id) === b.dataset.ok); const row = cleanRow(s.recipe || {}); if (!row.name) return;
+    const id = uniqueId(row.name);
+    const { error: e1 } = await SB.from("recipes").insert({ ...row, id, added_by: s.submitted_by ? "Suggested by " + s.submitted_by : "Suggested" });
+    if (e1) { alert("That recipe couldn't be added: " + e1.message); return; }
+    await SB.from("submissions").delete().eq("id", s.id); await sbReload(); renderPending();
+  });
+  box.querySelectorAll("[data-no]").forEach(b => b.onclick = async () => {
+    if (!confirm("Discard this suggestion?")) return;
+    await SB.from("submissions").delete().eq("id", b.dataset.no); renderPending();
+  });
 };
 
 const current = () => RECIPES.find(x => x.id === decodeURIComponent(location.hash.slice(1)));
 const route = () => {
-  const adding = location.hash === "#add" && canAdd(); const r = adding ? null : current();
+  const editId = SB && FAMILY && location.hash.startsWith("#edit/") ? decodeURIComponent(location.hash.slice(6)) : "";
+  const adding = (location.hash === "#add" && canAdd()) || !!editId; const r = adding ? null : current();
   $("home").hidden = !!r || adding; $("detail").hidden = !r; $("add").hidden = !adding;
-  adding ? addPage() : r ? detail(r) : home(); window.scrollTo(0, 0);
+  adding ? addPage(editId) : r ? detail(r) : home(); window.scrollTo(0, 0);
 };
 addEventListener("hashchange", route);
 load().then(route).catch(() => { $("count").textContent = "The recipes didn't load. Try again in a moment."; });

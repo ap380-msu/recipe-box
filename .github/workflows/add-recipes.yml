@@ -1,0 +1,22 @@
+# Copies recipes added to the recipes-inbox folder into the family database (Supabase).
+# Needs one repository secret, SUPABASE_SECRET_KEY, saved in the repo's Settings > Secrets and variables > Actions.
+name: Add recipes to the database
+on:
+  push:
+    branches: [main]
+    paths: ["recipes-inbox/*.json"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  add:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 2
+      - name: Send new recipes to the database
+        env:
+          SUPABASE_SECRET_KEY: ${{ secrets.SUPABASE_SECRET_KEY }}
+          ALL: ${{ github.event_name == 'workflow_dispatch' }}
+        run: node .github/scripts/add-recipes.mjs

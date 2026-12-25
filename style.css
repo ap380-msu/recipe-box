@@ -53,5 +53,18 @@ h3{font:700 23px/32px Kalam,cursive;margin:32px 0 0;color:var(--head)}
 .noteform label{display:block;font-weight:700;margin-top:10px}
 .noteform input,.noteform textarea{display:block;width:100%;font:17px/1.4 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;background:light-dark(#FFFDF6,#22201A);color:var(--ink)}
 .noteform button:disabled{opacity:.6}
+.auth{margin-top:12px;font:14px/1.5 Inter,system-ui,sans-serif;color:#fff}
+.auth form{max-width:340px;margin:10px auto 0;text-align:left}
+.auth label{display:block;font-weight:600;margin-bottom:4px}
+.auth input{display:block;width:100%;font:16px Inter,system-ui,sans-serif;padding:8px 10px;border-radius:4px;border:0;margin-bottom:8px}
+.auth .small{color:#fff;display:block}
+.linkbtn{background:none;border:0;padding:0;min-height:32px;color:inherit;text-decoration:underline;font:inherit;cursor:pointer}
+.pendingtip{margin:10px 0 0;font:600 14px Inter,system-ui,sans-serif}
+.pendingtip a{color:#fff}
+.photo{display:block;width:100%;max-height:420px;object-fit:cover;margin:8px 0 12px;border-radius:4px}
+.tools{display:flex;gap:10px;flex-wrap:wrap;margin-top:24px}
+.addnote.danger{background:transparent;color:var(--head);border:2px solid var(--head)}
+button.addnote{border:0;cursor:pointer}
+#pending{margin:8px 0 16px}
 [hidden]{display:none!important}
 @media print{body{background:#fff}.back,.addnote,.small,.top .tin{display:none}.paper{background-image:none}}

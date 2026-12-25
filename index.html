@@ -23,6 +23,8 @@
       <h1>Family Recipe Box</h1>
       <p id="count">Loading recipes…</p>
       <a class="addbtn" id="addbtn" href="#add" hidden>+ Add a recipe</a>
+      <p class="pendingtip" id="pendingtip" hidden></p>
+      <div class="auth" id="auth" hidden></div>
     </header>
     <div class="cats" id="cats" role="group" aria-label="Show a category"></div>
     <div class="list" id="list"></div>
@@ -35,8 +37,9 @@
   <section id="add" hidden>
     <a class="back" href="#">‹ All recipes</a>
     <article class="card"><div class="tab">New card</div><div class="paper sheet">
-      <h2>Add a recipe</h2>
-      <p class="small">Boxes with * are needed. Everything else is optional.</p>
+      <h2 id="addtitle">Add a recipe</h2>
+      <p class="small" id="addnote">Boxes with * are needed. Everything else is optional.</p>
+      <div id="pending" hidden></div>
       <form id="addform" method="post" target="rb_sink">
         <div id="fields"></div>
         <details class="extra"><summary>Second batch (optional)</summary><div id="extrafields"></div></details>
