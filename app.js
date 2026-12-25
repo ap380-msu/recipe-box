@@ -150,8 +150,40 @@ const detail = r => {
     <h3>Cooking notes</h3>
     ${notes.length ? notes.map(n => `<div class="note"><p class="when">${n.cooked ? "Cooked " + esc(day(n.cooked)) + (clock(n.cooked) ? ", " + esc(clock(n.cooked)) : "") : "Note"}</p><p>${esc(n.text)}</p><p class="by">${n.name ? esc(n.name) + " · " : ""}${n.added ? "Added " + esc(day(n.added)) : ""}</p></div>`).join("")
       : `<p class="empty">No cooking notes yet.</p>`}
-    ${link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
+    ${canNote() ? noteFormHtml(r) : link ? `<a class="addnote" href="${esc(link)}" target="_blank" rel="noopener">Add a cooking note</a><p class="small">Opens a short Google Form.${[].concat(CFG.notesCsv || []).some(Boolean) ? " Your note shows up here within a few minutes." : ""}</p>` : ""}`;
+  if (canNote()) wireNoteForm(r);
 };
+
+// ---------- Adding a cooking note on the recipe's own card (sent to the notes Google Form) ----------
+const canNote = () => safeUrl(CFG.notesFormUrl) && CFG.notesFormFields && CFG.notesFormFields.recipe && CFG.notesFormFields.note;
+const noteFormHtml = r => { const F = CFG.notesFormFields; return `<form class="noteform" id="noteform" method="post" target="rb_note_sink"
+      action="${esc(CFG.notesFormUrl.replace(/\/(viewform|formResponse)?$/, "") + "/formResponse")}">
+    <input type="hidden" name="${esc(F.recipe)}" value="${esc(r.title)}">
+    <label for="n_note">Add a cooking note</label>
+    <textarea id="n_note" name="${esc(F.note)}" rows="3" required placeholder="How did it turn out? Anything you'd change?"></textarea>
+    ${F.name ? `<label for="n_name">Your name</label><input id="n_name" name="${esc(F.name)}" autocomplete="name">` : ""}
+    <button class="addnote" type="submit" id="n_send">Add note</button>
+    <p class="small" id="n_msg" role="status"></p>
+  </form>`; };
+let noteSending = null;
+const wireNoteForm = r => {
+  const form = $("noteform"); if (!form) return;
+  try { const saved = localStorage.getItem("rb_name"); if (saved && $("n_name")) $("n_name").value = saved; } catch (e) {}
+  form.addEventListener("submit", () => {
+    noteSending = { recipe: r.title, text: $("n_note").value.trim(), name: $("n_name") ? $("n_name").value.trim() : "", id: r.id };
+    try { if (noteSending.name) localStorage.setItem("rb_name", noteSending.name); } catch (e) {}
+    $("n_send").disabled = true; $("n_msg").textContent = "Sending…";
+  });
+};
+// When the form's answer loads in the hidden frame, the note has been sent. Show it right away.
+const noteSink = $("rb_note_sink");
+if (noteSink) noteSink.addEventListener("load", () => {
+  if (!noteSending) return; const n = noteSending; noteSending = null;
+  const now = new Date(); const iso = `${now.getFullYear()}-${p2(now.getMonth() + 1)}-${p2(now.getDate())}`;
+  NOTES.push({ recipe: n.recipe, cooked: "", added: iso, name: n.name, text: n.text });
+  const r = RECIPES.find(x => x.id === n.id);
+  if (r && current() === r) { detail(r); $("n_msg").textContent = "Added. Thanks!"; }
+});
 
 // ---------- Adding a recipe (sent to the recipe Google Form) ----------
 const ADD_FIELDS = [

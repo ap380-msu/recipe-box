@@ -49,5 +49,9 @@ h3{font:700 23px/32px Kalam,cursive;margin:32px 0 0;color:var(--head)}
 .chip:focus-visible{outline:3px solid #fff;outline-offset:2px}
 .group{color:#fff;font:700 24px/1.2 Kalam,cursive;margin:10px 0 -6px}
 #addform select{display:block;width:100%;font:17px/1.4 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;background:light-dark(#FFFDF6,#22201A);color:var(--ink)}
+.noteform{margin-top:20px}
+.noteform label{display:block;font-weight:700;margin-top:10px}
+.noteform input,.noteform textarea{display:block;width:100%;font:17px/1.4 Inter,system-ui,sans-serif;padding:8px 10px;border:1px solid var(--rule);border-radius:4px;background:light-dark(#FFFDF6,#22201A);color:var(--ink)}
+.noteform button:disabled{opacity:.6}
 [hidden]{display:none!important}
 @media print{body{background:#fff}.back,.addnote,.small,.top .tin{display:none}.paper{background-image:none}}
