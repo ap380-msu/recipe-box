@@ -27,7 +27,7 @@ The Add a recipe page can send a card photo or a recipe link to the recipe reade
 
 ## Letting new family members join
 
-Run all of `supabase/5-join.sql` once. Everyone already on the family list becomes an approver. Someone who signs in but isn't on the list sees an "Ask to join" box; approvers see "people asked to join" on the main page and approve or decline them on the Family list page. To add someone by hand instead, run:
+Run all of `supabase/5-join.sql` (running it again is safe). The first time, everyone already on the family list becomes an approver. Approvers can make other people approvers on the Family list page; there is always at least one approver left. Someone who signs in but isn't on the list sees an "Ask to join" box; approvers see "people asked to join" on the main page and approve or decline them on the Family list page. To add someone by hand instead, run:
 
 ```sql
 insert into public.family (email) values (lower('their.email@example.com')) on conflict (email) do nothing;

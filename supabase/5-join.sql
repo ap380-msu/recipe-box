@@ -1,5 +1,6 @@
 -- Family Recipe Box: people can ask to join the family list, and approvers say yes or no on the site.
--- Safe to run more than once. Everyone already on the family list becomes an approver.
+-- Safe to run more than once. The first time, everyone already on the family list becomes an approver;
+-- running it again changes nobody's approver status.
 
 -- Approvers can add and remove family members. People added later can change recipes but don't approve others.
 alter table public.family add column if not exists name text;
@@ -66,9 +67,22 @@ begin
   delete from public.family where lower(email) = lower(member_email);
 end $$;
 
-revoke execute on function public.approve_join(bigint), public.decline_join(bigint), public.remove_member(text) from public, anon;
+-- Make someone an approver, or take that away. There is always at least one approver left.
+create or replace function public.set_approver(member_email text, make boolean)
+returns void language plpgsql security definer set search_path = public as $$
+begin
+  if not public.is_admin() then raise exception 'Only approvers can do this.'; end if;
+  perform 1 from public.family where is_admin for update;  -- two approvers changing each other at once can't leave nobody
+  if not make and not exists (select 1 from public.family where is_admin and lower(email) <> lower(member_email)) then
+    raise exception 'Someone has to stay an approver.';
+  end if;
+  update public.family set is_admin = make where lower(email) = lower(member_email);
+  if not found then raise exception 'That person isn''t on the family list.'; end if;
+end $$;
+
+revoke execute on function public.approve_join(bigint), public.decline_join(bigint), public.remove_member(text), public.set_approver(text, boolean) from public, anon;
 grant execute on function public.is_admin() to anon, authenticated;
-grant execute on function public.approve_join(bigint), public.decline_join(bigint), public.remove_member(text) to authenticated;
+grant execute on function public.approve_join(bigint), public.decline_join(bigint), public.remove_member(text), public.set_approver(text, boolean) to authenticated;
 
 -- Approvers can see the whole family list (family members already could).
 drop policy if exists "family sees family list" on public.family;

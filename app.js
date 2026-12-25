@@ -586,11 +586,14 @@ const familyPage = async () => {
       <span class="phototools"><button type="button" class="minibtn" data-yes="${esc(q.id)}">Approve</button><button type="button" class="minibtn" data-no="${esc(q.id)}">Decline</button></span></div>`).join("")
     : `<p class="empty">Nobody is waiting right now.</p>`);
   $("memberlist").innerHTML = `<h2>On the list</h2>` + (mem.data || []).map(m => `<div class="person"><span><b>${esc(m.name || m.email)}</b><span class="small">${m.name ? esc(m.email) + " · " : ""}${m.is_admin ? "Approver" : "Family"}</span></span>
-      ${String(m.email).toLowerCase() === me ? `<span class="small">You</span>` : `<button type="button" class="minibtn" data-remove="${esc(m.email)}">Remove</button>`}</div>`).join("");
+      ${String(m.email).toLowerCase() === me ? `<span class="small">You</span>` : `<span class="phototools"><button type="button" class="minibtn" data-approver="${esc(m.email)}" data-make="${!m.is_admin}">${m.is_admin ? "Remove approver" : "Make approver"}</button><button type="button" class="minibtn" data-remove="${esc(m.email)}">Remove</button></span>`}</div>`).join("");
   const act = async (fn, args, done) => { $("familymsg").textContent = "Saving…"; const { error } = await SB.rpc(fn, args);
     $("familymsg").textContent = error ? "That didn't save: " + error.message : done; if (!error) { const keep = $("familymsg").textContent; await familyPage(); $("familymsg").textContent = keep; } };
   document.querySelectorAll("[data-yes]").forEach(b => b.onclick = () => act("approve_join", { request_id: +b.dataset.yes }, "Approved. They can add recipes the next time they open or reload the site."));
   document.querySelectorAll("#joinlist [data-no]").forEach(b => b.onclick = () => { if (confirm("Decline this request?")) act("decline_join", { request_id: +b.dataset.no }, "Declined."); });
+  document.querySelectorAll("[data-approver]").forEach(b => b.onclick = () => { const make = b.dataset.make === "true", who = b.dataset.approver;
+    if (confirm(make ? `Make ${who} an approver? They'll be able to approve, decline and remove people.` : `Stop ${who} being an approver? They'll still be able to add and change recipes.`))
+      act("set_approver", { member_email: who, make }, make ? "They're an approver now." : "They're no longer an approver."); });
   document.querySelectorAll("[data-remove]").forEach(b => b.onclick = () => { if (confirm(`Take ${b.dataset.remove} off the family list? They'll still be able to read recipes.`)) act("remove_member", { member_email: b.dataset.remove }, "Removed."); });
 };
 
