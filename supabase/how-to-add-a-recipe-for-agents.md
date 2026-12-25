@@ -29,8 +29,8 @@ Send one HTTP POST with a JSON body:
 
 ```bash
 curl -s -o /dev/null -w "%{http_code}\n" \
-  "SUPABASE_URL/rest/v1/submissions" \
-  -H "apikey: PUBLISHABLE_KEY" \
+  "https://cehitaajgyozdptczksr.supabase.co/rest/v1/submissions" \
+  -H "apikey: sb_publishable_XNbFY-RGLOJD0oL1NLixLA_ILhHyWeK" \
   -H "Content-Type: application/json" \
   -H "Prefer: return=minimal" \
   -d '{"submitted_by": "Your name or your app", "recipe": {"name": "Aunt Ruth'"'"'s Banana Bread", "category": "Breads", "ingredients": "3 | ripe bananas\n2 cups | flour", "steps": "Heat the oven to 350°F.\nMix and bake 60 minutes."}}'
