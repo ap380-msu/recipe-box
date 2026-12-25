@@ -1,0 +1,6 @@
+# Settings the Supabase command-line tool reads when it deploys the site's functions.
+project_id = "cehitaajgyozdptczksr"
+
+[functions.import-recipe]
+# The function checks the family sign-in itself (newer Supabase sign-in keys don't pass the built-in check).
+verify_jwt = false

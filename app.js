@@ -98,6 +98,7 @@ const recipeFromDb = d => ({
   card_note: d.card_note || "", ingredients: ingLines(d.ingredients), steps: lines(d.steps),
   extra_title: d.batch_title || "", extra_ingredients: ingLines(d.batch_ingredients), extra_steps: lines(d.batch_steps),
   photo: photoUrl(d.photo_path), card: photoUrl(d.card_photo_path),
+  needsCheck: d.needs_check === true,
   stepPhotos: Object.fromEntries(Object.entries(d.step_photos || {}).filter(([, p]) => p).map(([i, p]) => [i, photoUrl(p)])), db: d,
 });
 const noteFromDb = d => ({ dbid: d.id, recipe: d.recipe_id, cooked: localIso(d.cooked_at), added: localIso(d.created_at).slice(0, 10), name: d.name || "", text: d.note });
@@ -266,6 +267,7 @@ const detail = r => {
     </header>
     <div class="body">
       ${r.card ? `<section class="cardscan"><a class="zoom" href="${esc(r.card)}" target="_blank" rel="noopener" aria-label="See the original recipe card full size"><img src="${esc(r.card)}" alt="The original recipe card for ${esc(r.title)}"><span>Original card · tap to enlarge</span></a></section>` : ""}
+      ${r.needsCheck ? `<div class="checkme" id="checkme"><span>${r.card ? "Read from the card by the recipe reader. Check it against the card." : "Added by the recipe reader. Give it a quick check."}</span>${SB && FAMILY ? `<button type="button" class="minibtn" id="checked">Looks right</button>` : ""}</div>` : ""}
       ${r.card_note ? `<p class="worn">${esc(r.card_note)}</p>` : ""}
       <section><div class="secthead"><h2>Ingredients</h2><span id="gotlabel">${gotLabel(r)}</span></div>${ingChecks(r, "a", r.ingredients || [])}</section>
       <section><h2 class="stephead">Steps</h2>${stepList(r.steps || [], r)}</section>
@@ -355,6 +357,11 @@ const wireSbDetail = r => {
   });
   if (!FAMILY) return;
   wirePhotos(r);
+  if ($("checked")) $("checked").onclick = async () => {
+    const { error } = await SB.from("recipes").update({ needs_check: false }).eq("id", r.id);
+    if (error) { alert("That didn't save: " + error.message); return; }
+    await sbReload(); const fresh = RECIPES.find(x => x.id === r.id); if (fresh) detail(fresh);
+  };
   try { const saved = localStorage.getItem("rb_name"); if (saved) $("n_name").value = saved; } catch (e) {}
   $("sbnoteform").onsubmit = async e => {
     e.preventDefault(); $("n_send").disabled = true; $("n_msg").textContent = "Saving…";
@@ -452,6 +459,7 @@ const addPage = (editId) => {
   if (EDITING) { const d = EDITING.db || {}; for (const [k] of ADD_FIELDS) { const el = $("f_" + k); if (el) el.value = d[FORM_TO_ROW[k] || (k === "source_url" ? "source_url" : k)] ?? ""; }
     if ($("f_name")) $("f_name").value = d.name || ""; }
   renderPending();
+  $("quickadd").hidden = !(FAMILY && !EDITING && importReady()); $("qa_msg").textContent = "";
 };
 const buildSbAdd = form => {
   form.removeAttribute("action"); form.removeAttribute("target");
@@ -467,6 +475,7 @@ const buildSbAdd = form => {
         const id = EDITING ? EDITING.id : uniqueId(row.name);
         const file = $("f_photo").files[0]; if (file) row.photo_path = await uploadPhoto(id, file);
         const card = $("f_cardphoto").files[0]; if (card && photosReady()) row.card_photo_path = await uploadPhoto(id, card, "card");
+        if (EDITING && EDITING.db && "needs_check" in EDITING.db) row.needs_check = false;
         const res = EDITING ? await SB.from("recipes").update(row).eq("id", id) : await SB.from("recipes").insert({ ...row, id, added_by: USER.email });
         if (res.error) throw res.error;
         await sbReload(); location.hash = "#" + id;
@@ -479,6 +488,47 @@ const buildSbAdd = form => {
     $("addsend").disabled = false;
   });
 };
+// ---------- Quick add: the recipe reader turns a card photo or a link into a recipe ----------
+// Runs in Supabase (supabase/functions/import-recipe). Family only; shows once supabase/4-import.sql has run.
+const importReady = () => RECIPES.some(x => x.db && "needs_check" in x.db);
+const callReader = async body => {
+  const { data, error } = await SB.functions.invoke("import-recipe", { body });
+  if (!error) return data;
+  let msg = "";
+  try { msg = (await error.context.json()).error; } catch (e) { /* no readable answer */ }
+  if (!msg && error.context && error.context.status === 404) msg = "Photo and link import isn't switched on yet.";
+  throw new Error(msg || "The recipe reader couldn't be reached. Try again in a minute.");
+};
+const quickBusy = (on, text) => { $("qa_msg").textContent = text || ""; document.querySelectorAll(".quickbtn").forEach(b => b.setAttribute("aria-busy", on)); };
+const wireQuickAdd = () => {
+  $("qa_linkbtn").onclick = () => { const f = $("qa_linkform"); f.hidden = !f.hidden; $("qa_linkbtn").setAttribute("aria-expanded", !f.hidden); if (!f.hidden) $("qa_url").focus(); };
+  $("qa_photo").onchange = async () => {
+    const file = $("qa_photo").files[0]; if (!file) return; $("qa_photo").value = "";
+    quickBusy(true, "Uploading the photo…");
+    let path = "";
+    try {
+      const blob = await shrinkPhoto(file, 2400); path = `imports/${Date.now()}.jpg`;
+      const up = await SB.storage.from("recipe-photos").upload(path, blob, { contentType: "image/jpeg" });
+      if (up.error) throw up.error;
+      quickBusy(true, "Reading the card. This takes about 30 seconds…");
+      const res = await callReader({ kind: "photo", path });
+      await sbReload(); location.hash = "#" + res.id;
+    } catch (e) {
+      if (path) await SB.storage.from("recipe-photos").remove([path]);
+      quickBusy(false, (e.message || String(e)));
+    }
+    quickBusy(false, $("qa_msg").textContent);
+  };
+  $("qa_linkform").onsubmit = async e => {
+    e.preventDefault(); const url = $("qa_url").value.trim(); if (!url) return;
+    quickBusy(true, "Reading the page…");
+    try { const res = await callReader({ kind: "link", url }); $("qa_url").value = ""; await sbReload(); location.hash = "#" + res.id; }
+    catch (err) { quickBusy(false, err.message || String(err)); return; }
+    quickBusy(false);
+  };
+};
+wireQuickAdd();
+
 // Recipes waiting for approval, shown to family on the Add a recipe page.
 const renderPending = async () => {
   const box = $("pending"); if (!box) return;

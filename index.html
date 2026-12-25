@@ -41,6 +41,15 @@
       <h1 class="formtitle" id="addtitle">Add a recipe</h1>
       <p class="small" id="addnote">Boxes with * are needed. Everything else is optional.</p>
       <div id="pending" hidden></div>
+      <section class="quickadd" id="quickadd" hidden>
+        <div class="quickrow">
+          <label class="quickbtn"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8h3l2-3h6l2 3h3v11H4z M12 17a4 4 0 1 0 0-8a4 4 0 1 0 0 8"/></svg><span>From a photo<small>Snap a recipe card</small></span><input type="file" accept="image/*" id="qa_photo" hidden></label>
+          <button type="button" class="quickbtn" id="qa_linkbtn" aria-expanded="false"><svg width="22" height="22" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 6 0l3-3a4 4 0 0 0-6-6l-1 1 M14 10a4 4 0 0 0-6 0l-3 3a4 4 0 0 0 6 6l1-1"/></svg><span>From a link<small>Paste a recipe page</small></span></button>
+        </div>
+        <form id="qa_linkform" hidden><label for="qa_url">Recipe link</label><div class="linkrow"><input id="qa_url" type="url" inputmode="url" placeholder="https://" required><button class="btn" type="submit">Add</button></div></form>
+        <p class="small" id="qa_msg" role="status"></p>
+        <p class="or">Or type it in yourself</p>
+      </section>
       <form id="addform" method="post" target="rb_sink">
         <div id="fields"></div>
         <details class="extra"><summary>Second batch (optional)</summary><div id="extrafields"></div></details>
