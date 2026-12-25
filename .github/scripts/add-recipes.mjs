@@ -7,6 +7,13 @@ const key = process.env.SUPABASE_SECRET_KEY;
 const url = (readFileSync("config.js", "utf8").match(/supabaseUrl:\s*"([^"]+)"/) || [])[1];
 if (!key || !url) { console.error("Missing SUPABASE_SECRET_KEY secret or supabaseUrl in config.js"); process.exit(1); }
 
+// Check the key with a read that changes nothing, so a bad key shows up even when there's nothing to add.
+{
+  const res = await fetch(`${url}/rest/v1/recipes?select=id&limit=1`, { headers: { apikey: key } });
+  if (!res.ok) { console.error("The secret key didn't work: " + res.status + " " + (await res.text())); process.exit(1); }
+  console.log("Secret key works.");
+}
+
 const CATS = ["Breakfast", "Breads", "Mains", "Sides", "Snacks & Appetizers", "Desserts", "Drinks"];
 const KEYS = ["name", "blurb", "category", "source", "source_url", "oven", "time", "serves", "makes", "ingredients", "steps", "card_note", "batch_title", "batch_ingredients", "batch_steps"];
 const slug = s => String(s || "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
