@@ -4,7 +4,7 @@ window.RECIPE_BOX_CONFIG = {
   // Supabase, the family database. When both are filled in, the site reads and saves recipes and notes there,
   // and the Google Sheet below becomes a backup. Both values are meant to be public; the database's own rules protect it.
   supabaseUrl: "https://cehitaajgyozdptczksr.supabase.co",   // Project URL
-  supabaseKey: "",   // publishable key (older screens call it the anon key)
+  supabaseKey: "sb_publishable_XNbFY-RGLOJD0oL1NLixLA_ILhHyWeK",   // publishable key (meant to be public)
 
   // Google Sheet > File > Share > Publish to web > pick the "Recipes" tab > Comma-separated values (.csv). Paste the link here.
   // The Recipe Box sheet is published as a whole; each tab is picked by its gid (Recipes 0, Notes 1, Form Responses 1 1566245966, Form Responses 2 315161198).
