@@ -70,7 +70,7 @@ button,input,textarea,select{font:inherit;color:inherit}
 .body h2{font:600 22px/1.25 "Space Grotesk",sans-serif;margin:0}
 .secthead{display:flex;justify-content:space-between;align-items:baseline;gap:12px;margin-bottom:8px}
 .secthead span{font-size:13px;color:var(--soft)}
-.stephead{margin:0 0 16px}
+.body .stephead{margin:0 0 16px}
 .src{color:var(--soft);font-size:14px;margin:0}
 .src a{color:var(--accent);text-decoration:none}
 .worn{color:var(--soft);font-style:italic;margin:0}
