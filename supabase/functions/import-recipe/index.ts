@@ -10,7 +10,7 @@ import { CATS, type Recipe, findRecipe, fromSchema, jsonLdBlocks, lines, pageTex
 
 const MODEL = "claude-opus-5-6";
 const DAILY_LIMIT = 30; // photo and link imports per day, for the whole family together
-const ORIGINS = ["https://ap380-msu.github.io"];
+const ORIGINS = ["https://recipes.torchwire.org", "https://torchwire.org", "https://ap380-msu.github.io"];
 
 const cors = (req: Request) => {
   const origin = req.headers.get("origin") || "";

@@ -6,7 +6,7 @@ About 15 minutes, once. Nothing on the live site changes until the last step.
 2. **Build the tables.** In the project, open SQL Editor, paste all of `supabase/1-schema.sql`, and tap Run.
 3. **Load the recipes.** Open a new query, paste all of `supabase/2-data.sql`, change the two example email addresses in its first lines to yours and your wife's, and tap Run. These two addresses are the only ones that can add, edit or delete.
 4. **Turn on card and step photos.** Open a new query, paste all of `supabase/3-photos.sql`, and tap Run. It's safe to run again.
-5. **Set the sign-in address.** In Authentication, open URL Configuration. Set Site URL to `https://ap380-msu.github.io/recipe-box/` and add the same address under Redirect URLs.
+5. **Set the sign-in address.** In Authentication, open URL Configuration. Set Site URL to `https://recipes.torchwire.org/` and add the same address under Redirect URLs. While the site moves from its old address, also keep `https://ap380-msu.github.io/recipe-box/` under Redirect URLs.
 6. **Send Claude two values** from Project Settings, API Keys (or Data API): the Project URL and the publishable key (older screens call it the anon key). Both are meant to be public. Claude puts them in `config.js` and switches the site over.
 7. **Save the secret key in GitHub** so Claude can keep adding recipes. Copy the secret key (older screens call it service_role). In the recipe-box repo on GitHub, open Settings, Secrets and variables, Actions, and add a new repository secret named `SUPABASE_SECRET_KEY`. Don't send this key to anyone.
 

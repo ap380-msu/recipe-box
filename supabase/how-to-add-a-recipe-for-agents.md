@@ -1,6 +1,6 @@
 # Adding a recipe to the family Recipe Box (guide for an AI agent)
 
-You are helping someone add a recipe to our family Recipe Box at https://ap380-msu.github.io/recipe-box/
+You are helping someone add a recipe to our family Recipe Box at https://recipes.torchwire.org/ (the old address, https://ap380-msu.github.io/recipe-box/, still works during the move)
 
 Recipes live in a database. You can't add a recipe straight to the box, but you can **suggest** one with a single web request and no sign-in. A family member then approves it on the site, and it shows up in the recipe list.
 
