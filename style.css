@@ -168,3 +168,4 @@ button,input,textarea,select{font:inherit;color:inherit}
 [hidden]{display:none!important}
 @media (min-width:700px){.hero{font-size:52px}.head{border-radius:0 0 32px 32px;padding-left:max(20px,calc((100% - 760px)/2));padding-right:max(20px,calc((100% - 760px)/2))}.feature{min-height:260px}}
 @media print{:root{color-scheme:light}body{background:#fff;color:#000}.bar,.btn,.noteform,.tools,.small,.cats{display:none!important}.head{color:#000;background:none!important;padding:0}.big{display:none}.ing button{border-color:#ddd}.steps li{color:#000}.note{background:none;border-color:#ccc}}
+.auth #codeagain{display:block;min-height:40px;margin-top:4px;color:var(--soft)}

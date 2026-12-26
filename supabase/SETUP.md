@@ -12,10 +12,25 @@ About 15 minutes, once. Nothing on the live site changes until the last step.
 
 ## After the switch
 
-- Sign in from the top of the site with your email. Supabase sends a link; open it on the same phone or computer.
+- Sign in from the top of the site with your email. Supabase sends an email with a code and a link. Type the code in the box that opens on the site, or open the link on the same phone or computer. The code is the way to sign in from the site's icon on a phone's home screen, because that keeps its own sign-in apart from Safari.
 - Anyone can still read the site. Only the two family emails can change anything. Someone who isn't signed in can suggest a recipe, and it waits for your OK on the Add a recipe page.
 - To add another family member later, run this in SQL Editor with their email: `insert into public.family (email) values ('name@example.com');`
 - Free projects pause after a week with no activity. Opening the site counts.
+
+## Sign-in emails with a code
+
+The site's sign-in box asks for the code from the email, so the email has to include it. Do this once, in Supabase: Authentication, then Emails (Email Templates on older screens). Paste this into the **Magic Link** template's message body, replacing what's there, and save. Do the same for **Confirm signup**, which is the email a brand-new address gets the first time.
+
+Subject: `Your Recipe Box sign-in code`
+
+```html
+<h2>Your Recipe Box sign-in code</h2>
+<p style="font-size:32px;font-weight:bold;letter-spacing:6px">{{ .Token }}</p>
+<p>Type this code in the Recipe Box sign-in box. It works once, for one hour.</p>
+<p>In a regular browser you can <a href="{{ .ConfirmationURL }}">tap here to sign in</a> instead.</p>
+```
+
+The site takes codes of 6 to 10 numbers, so it works whatever Email OTP Length is set to (under Authentication, Sign In / Providers, Email).
 
 ## Adding recipes from a card photo or a link
 

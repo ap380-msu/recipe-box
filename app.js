@@ -126,6 +126,7 @@ const sbInit = async () => {
 };
 const setUser = async session => {
   USER = (session && session.user) || null; FAMILY = false; ADMIN = false; MYREQUEST = null;
+  if (USER) { try { localStorage.removeItem("rb_signin"); } catch (e) {} }
   if (USER) {
     try { const { data } = await SB.rpc("is_family"); FAMILY = data === true; } catch (e) { FAMILY = false; }
     // is_admin and join_requests come from supabase/5-join.sql; before it runs, both quietly come back empty.
@@ -133,6 +134,11 @@ const setUser = async session => {
     else { try { const { data } = await SB.from("join_requests").select("name,created_at").limit(1); MYREQUEST = (data && data[0]) || null; } catch (e) { MYREQUEST = null; } }
   }
   renderAuth();
+};
+// The email address a sign-in code was just sent to, kept for an hour, when Supabase's codes run out.
+const signinPending = () => {
+  try { const p = JSON.parse(localStorage.getItem("rb_signin") || "null"); if (p && p.email && Date.now() - p.at < 3600e3) return p; } catch (e) {}
+  return null;
 };
 const renderAuth = () => {
   const box = $("auth"); if (!box) return;
@@ -155,15 +161,48 @@ const renderAuth = () => {
     };
     return;
   }
+  // Sign in by email. The email has both a link (for a normal browser) and a code. The code is for the
+  // home screen app on a phone, which keeps its own sign-in apart from Safari, so the link can't reach it.
+  const pending = signinPending();
   box.innerHTML = `<button type="button" class="linkbtn" id="signin">Family sign in</button>
     <form id="signinform" hidden><label for="signinemail">Your email</label><input id="signinemail" type="email" autocomplete="email" required>
-    <button class="btn" type="submit">Email me a sign-in link</button><span class="small" id="signinmsg" role="status"></span></form>`;
-  $("signin").onclick = () => { $("signinform").hidden = !$("signinform").hidden; box.classList.toggle("open", !$("signinform").hidden); if (!$("signinform").hidden) $("signinemail").focus(); };
-  $("signinform").onsubmit = async e => {
-    e.preventDefault(); const msg = $("signinmsg"); msg.textContent = "Sending…";
-    const { error } = await SB.auth.signInWithOtp({ email: $("signinemail").value.trim(), options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
-    msg.textContent = error ? "That link couldn't be sent: " + error.message : "Check your email for a sign-in link, then open it on this phone or computer.";
+    <button class="btn" type="submit">Email me a sign-in code</button><span class="small" id="signinmsg" role="status"></span></form>
+    <form id="codeform" hidden><label for="signincode">Code from the email</label><input id="signincode" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required>
+    <button class="btn" type="submit">Sign in</button><span class="small" id="codemsg" role="status"></span>
+    <button type="button" class="linkbtn" id="codeagain">Use a different email or send a new code</button></form>`;
+  const showCode = email => {
+    $("signinform").hidden = true; $("codeform").hidden = false; box.classList.add("open");
+    $("codemsg").textContent = `We emailed a code to ${email}. Type it here, or open the email's link in this browser.`;
   };
+  $("signin").onclick = () => {
+    const open = $("signinform").hidden && $("codeform").hidden;
+    if (!open) { $("signinform").hidden = true; $("codeform").hidden = true; box.classList.remove("open"); return; }
+    const p = signinPending(); if (p) { showCode(p.email); $("signincode").focus(); return; }
+    $("signinform").hidden = false; box.classList.add("open"); $("signinemail").focus();
+  };
+  $("signinform").onsubmit = async e => {
+    e.preventDefault(); const msg = $("signinmsg"); const email = $("signinemail").value.trim(); msg.textContent = "Sending…";
+    const { error } = await SB.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
+    if (error) { msg.textContent = "That email couldn't be sent: " + error.message; return; }
+    try { localStorage.setItem("rb_signin", JSON.stringify({ email, at: Date.now() })); } catch (e2) {}
+    showCode(email); $("signincode").focus();
+  };
+  $("codeform").onsubmit = async e => {
+    e.preventDefault(); const p = signinPending(); const msg = $("codemsg");
+    const token = $("signincode").value.replace(/\D/g, "");
+    if (!p) { msg.textContent = "That code has run out. Send a new one."; return; }
+    if (token.length < 6) { msg.textContent = "The code is the 6 or more numbers in the email."; return; }
+    msg.textContent = "Checking…";
+    const { error } = await SB.auth.verifyOtp({ email: p.email, token, type: "email" });
+    if (error) { msg.textContent = "That code didn't work. Check it against the newest email, or send a new one."; return; }
+    try { localStorage.removeItem("rb_signin"); } catch (e2) {}
+  };
+  $("codeagain").onclick = () => {
+    try { localStorage.removeItem("rb_signin"); } catch (e2) {}
+    $("codeform").hidden = true; $("signinform").hidden = false; $("signinemail").focus();
+  };
+  // Leaving for the Mail app can reload the home screen app, so reopen the code box where it was.
+  if (pending) showCode(pending.email);
 };
 
 // Shrinks a photo to at most 1600 pixels on its long side before upload, so the free storage lasts.
