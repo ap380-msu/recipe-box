@@ -47,3 +47,7 @@ Run all of `supabase/5-join.sql` (running it again is safe). The first time, eve
 ```sql
 insert into public.family (email) values (lower('their.email@example.com')) on conflict (email) do nothing;
 ```
+
+## Cool Rocks page
+
+The Cool Rocks page (folder `rocks/`) uses this same project. Run `6-rocks.sql` once to add its table (`rocks`) and photo folder (`rock-photos`). The family list, approvers and sign-in emails are shared with the recipes. Details are in `rocks/README.md`.

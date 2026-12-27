@@ -1,0 +1,55 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cool Rocks</title>
+<meta name="description" content="Our family's Torch Lake finds.">
+<meta name="robots" content="noindex">
+<link rel="icon" href="img/stone.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="img/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Cool Rocks">
+<meta name="theme-color" content="#0E1013">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="rocks.css">
+</head>
+<body>
+<div class="wrap">
+  <section id="home">
+    <header class="bar">
+      <a class="brand" href="#"><img class="logo" src="img/stone.svg" width="34" height="34" alt="">Cool Rocks</a>
+      <a class="pill" id="addbtn" href="#add" hidden><svg width="16" height="16" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>Add</a>
+    </header>
+    <h1 class="hero">Torch Lake<br>finds</h1>
+    <div class="sub"><span id="count">Loading finds…</span><div class="auth" id="auth" hidden></div></div>
+    <div class="cats" id="cats" role="group" aria-label="Show one kind"></div>
+    <div class="people" id="people" role="group" aria-label="Show one finder" hidden></div>
+    <div class="list" id="list"></div>
+    <p class="tip" id="tip"></p>
+  </section>
+  <section id="detail" hidden></section>
+  <section id="add" hidden>
+    <header class="bar">
+      <a class="round" id="back" href="#" aria-label="Back"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></a>
+      <img class="logo" src="img/stone.svg" width="34" height="34" alt="">
+    </header>
+    <div class="formcard">
+      <h1 class="formtitle" id="addtitle">Add a find</h1>
+      <p class="small">Only "What is it?" is needed. Photos lose their hidden location details before they're saved.</p>
+      <form id="addform">
+        <div id="fields"></div>
+        <button class="btn" type="submit" id="addsend">Add this find</button>
+        <p class="small" id="addmsg" role="status"></p>
+        <button type="button" class="linkbtn danger" id="delete" hidden>Remove this find</button>
+      </form>
+    </div>
+  </section>
+  <footer class="foot" id="links"></footer>
+</div>
+<dialog id="viewer" aria-label="Photo, full size"><img alt=""><button type="button" class="round" aria-label="Close"><svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></dialog>
+<script src="config.js"></script>
+<script src="rocks.js"></script>
+</body>
+</html>
