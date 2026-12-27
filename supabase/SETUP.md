@@ -47,3 +47,15 @@ Run all of `supabase/5-join.sql` (running it again is safe). The first time, eve
 ```sql
 insert into public.family (email) values (lower('their.email@example.com')) on conflict (email) do nothing;
 ```
+
+## Usernames and passwords (torchwire.org sign-in)
+
+The Recipe Box, Cool Rocks and the torchwire.org home page share one sign-in (`twauth.js`, the same file in both repos). People sign in with a username or email and a password; the emailed code still works for a first sign-in or a forgotten password, and then asks them to pick a username and password. Everyone keeps the account and family place they already have.
+
+One time, in Supabase:
+
+1. SQL Editor > New query > paste all of `supabase/7-accounts.sql` > Run. (Usernames, and the lookup that lets someone sign in with one.)
+2. Authentication > Sign In / Providers > Email: leave Email turned on, and set Minimum password length to 10 > Save.
+3. Optional: in the sign-in code email (Authentication > Emails), change the subject and heading from "Recipe Box" to "Torchwire", since the same code now signs in to every page.
+
+The username sign-in is the `password-login` function, sent to Supabase by the same GitHub Action as the recipe reader. It uses the project's secret key, which Supabase gives each function on its own; nothing to paste.

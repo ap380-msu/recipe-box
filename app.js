@@ -6,7 +6,7 @@ const BLURB_MAX = 60;
 let MYREQUEST = null;
 let RECIPES = [], NOTES = [], fromSheet = false;
 // Supabase (the family database). Used when config.js has its address and publishable key.
-let SB = null, USER = null, FAMILY = false, ADMIN = false;
+let SB = null, USER = null, FAMILY = false, ADMIN = false, NAME = null;
 
 // ---------- Reading a published Google Sheet tab (CSV) ----------
 const parseCsv = text => {
@@ -112,21 +112,23 @@ const sbInit = async () => {
   if (!sbOn()) return false;
   try {
     await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2");
-    SB = window.supabase.createClient(CFG.supabaseUrl, CFG.supabaseKey, { auth: { flowType: "pkce", detectSessionInUrl: true, persistSession: true } });
+    SB = window.TWAuth.client(CFG.supabaseUrl, CFG.supabaseKey);   // twauth.js: one sign-in for all of torchwire.org
     const { data } = await SB.auth.getSession();
     await setUser(data && data.session);
     // The sign-in link comes back with ?code=… in the address; tidy it away once signed in.
     if (/[?&]code=/.test(location.search)) history.replaceState(null, "", location.pathname + location.hash);
     SB.auth.onAuthStateChange((event, session) => {
-      if (event === "INITIAL_SESSION") return;
+      // Saving a new password or the hourly sign-in refresh changes nothing on the page, and redrawing would close the Account box.
+      if (event === "INITIAL_SESSION" || event === "USER_UPDATED" || event === "TOKEN_REFRESHED") return;
       setTimeout(() => setUser(session).then(() => route()), 0);
     });
     return true;
   } catch (e) { SB = null; return false; }
 };
 const setUser = async session => {
-  USER = (session && session.user) || null; FAMILY = false; ADMIN = false; MYREQUEST = null;
-  if (USER) { try { localStorage.removeItem("rb_signin"); } catch (e) {} }
+  USER = (session && session.user) || null; FAMILY = false; ADMIN = false; MYREQUEST = null; NAME = null;
+  try { localStorage.removeItem("rb_signin"); } catch (e) {}
+  if (USER) NAME = await window.TWAuth.username(SB, USER);
   if (USER) {
     try { const { data } = await SB.rpc("is_family"); FAMILY = data === true; } catch (e) { FAMILY = false; }
     // is_admin and join_requests come from supabase/5-join.sql; before it runs, both quietly come back empty.
@@ -135,74 +137,29 @@ const setUser = async session => {
   }
   renderAuth();
 };
-// The email address a sign-in code was just sent to, kept for an hour, when Supabase's codes run out.
-const signinPending = () => {
-  try { const p = JSON.parse(localStorage.getItem("rb_signin") || "null"); if (p && p.email && Date.now() - p.at < 3600e3) return p; } catch (e) {}
-  return null;
-};
+// Signing in is in twauth.js, shared with the rest of torchwire.org: username or email with a password,
+// or a code emailed for a first sign-in or a forgotten password.
 const renderAuth = () => {
   const box = $("auth"); if (!box) return;
   if (!SB) { box.hidden = true; return; }
   box.hidden = false; box.classList.remove("open");
-  if (USER) {
-    box.innerHTML = `<span>Signed in as ${esc(USER.email || "")}${FAMILY ? "" : ", which isn't on the family list yet"}.</span>${ADMIN ? ` <a class="linkbtn" href="#family">Family list</a> ·` : ""} <button type="button" class="linkbtn" id="signout">Sign out</button>
-      ${FAMILY ? "" : MYREQUEST ? `<div class="joinbox"><p>Thanks, ${esc(MYREQUEST.name)}. Your request to join is waiting for a family member to approve it. Once they do, reload this page.</p></div>`
-        : `<div class="joinbox"><p>Ask to join and a family member can approve you. Then you can add recipes and notes.</p>
-          <form id="joinform"><label for="joinname">Your name</label><input id="joinname" autocomplete="name" maxlength="80" required>
-          <button class="btn" type="submit">Ask to join</button><span class="small" id="joinmsg" role="status"></span></form></div>`}`;
-    box.classList.toggle("open", !FAMILY);
-    $("signout").onclick = async () => { await SB.auth.signOut(); };
-    if ($("joinform")) $("joinform").onsubmit = async e => {
-      e.preventDefault(); const name = $("joinname").value.trim(); if (!name) return;
-      $("joinmsg").textContent = "Sending…";
-      const { error } = await SB.from("join_requests").insert({ email: String(USER.email || "").toLowerCase(), name });
-      if (error && error.code !== "23505") { $("joinmsg").textContent = "That didn't send: " + error.message; return; }
-      MYREQUEST = { name }; renderAuth();
-    };
-    return;
-  }
-  // Sign in by email. The email has both a link (for a normal browser) and a code. The code is for the
-  // home screen app on a phone, which keeps its own sign-in apart from Safari, so the link can't reach it.
-  const pending = signinPending();
-  box.innerHTML = `<button type="button" class="linkbtn" id="signin">Family sign in</button>
-    <form id="signinform" hidden><label for="signinemail">Your email</label><input id="signinemail" type="email" autocomplete="email" required>
-    <button class="btn" type="submit">Email me a sign-in code</button><span class="small" id="signinmsg" role="status"></span></form>
-    <form id="codeform" hidden><label for="signincode">Code from the email</label><input id="signincode" inputmode="numeric" autocomplete="one-time-code" maxlength="14" required>
-    <button class="btn" type="submit">Sign in</button><span class="small" id="codemsg" role="status"></span>
-    <button type="button" class="linkbtn" id="codeagain">Use a different email or send a new code</button></form>`;
-  const showCode = email => {
-    $("signinform").hidden = true; $("codeform").hidden = false; box.classList.add("open");
-    $("codemsg").textContent = `We emailed a code to ${email}. Type it here, or open the email's link in this browser.`;
+  if (!USER) { window.TWAuth.signInForm(box, SB); return; }
+  box.innerHTML = `<span>Signed in as <span id="tw-who">${esc(NAME || USER.email || "")}</span>${FAMILY ? "" : ", which isn't on the family list yet"}.</span>${ADMIN ? ` <a class="linkbtn" href="#family">Family list</a> ·` : ""} <button type="button" class="linkbtn" id="tw-account">Account</button> · <button type="button" class="linkbtn" id="signout">Sign out</button>
+    <div id="tw-acctbox"></div>
+    ${FAMILY ? "" : MYREQUEST ? `<div class="joinbox"><p>Thanks, ${esc(MYREQUEST.name)}. Your request to join is waiting for a family member to approve it. Once they do, reload this page.</p></div>`
+      : `<div class="joinbox"><p>Ask to join and a family member can approve you. Then you can add recipes and notes.</p>
+        <form id="joinform"><label for="joinname">Your name</label><input id="joinname" autocomplete="name" maxlength="80" required>
+        <button class="btn" type="submit">Ask to join</button><span class="small" id="joinmsg" role="status"></span></form></div>`}`;
+  box.classList.toggle("open", !FAMILY);
+  $("signout").onclick = async () => { await SB.auth.signOut(); };
+  if ($("joinform")) $("joinform").onsubmit = async e => {
+    e.preventDefault(); const name = $("joinname").value.trim(); if (!name) return;
+    $("joinmsg").textContent = "Sending…";
+    const { error } = await SB.from("join_requests").insert({ email: String(USER.email || "").toLowerCase(), name });
+    if (error && error.code !== "23505") { $("joinmsg").textContent = "That didn't send: " + error.message; return; }
+    MYREQUEST = { name }; renderAuth();
   };
-  $("signin").onclick = () => {
-    const open = $("signinform").hidden && $("codeform").hidden;
-    if (!open) { $("signinform").hidden = true; $("codeform").hidden = true; box.classList.remove("open"); return; }
-    const p = signinPending(); if (p) { showCode(p.email); $("signincode").focus(); return; }
-    $("signinform").hidden = false; box.classList.add("open"); $("signinemail").focus();
-  };
-  $("signinform").onsubmit = async e => {
-    e.preventDefault(); const msg = $("signinmsg"); const email = $("signinemail").value.trim(); msg.textContent = "Sending…";
-    const { error } = await SB.auth.signInWithOtp({ email, options: { shouldCreateUser: true, emailRedirectTo: location.origin + location.pathname } });
-    if (error) { msg.textContent = "That email couldn't be sent: " + error.message; return; }
-    try { localStorage.setItem("rb_signin", JSON.stringify({ email, at: Date.now() })); } catch (e2) {}
-    showCode(email); $("signincode").focus();
-  };
-  $("codeform").onsubmit = async e => {
-    e.preventDefault(); const p = signinPending(); const msg = $("codemsg");
-    const token = $("signincode").value.replace(/\D/g, "");
-    if (!p) { msg.textContent = "That code has run out. Send a new one."; return; }
-    if (token.length < 6) { msg.textContent = "The code is the 6 or more numbers in the email."; return; }
-    msg.textContent = "Checking…";
-    const { error } = await SB.auth.verifyOtp({ email: p.email, token, type: "email" });
-    if (error) { msg.textContent = "That code didn't work. Check it against the newest email, or send a new one."; return; }
-    try { localStorage.removeItem("rb_signin"); } catch (e2) {}
-  };
-  $("codeagain").onclick = () => {
-    try { localStorage.removeItem("rb_signin"); } catch (e2) {}
-    $("codeform").hidden = true; $("signinform").hidden = false; $("signinemail").focus();
-  };
-  // Leaving for the Mail app can reload the home screen app, so reopen the code box where it was.
-  if (pending) showCode(pending.email);
+  window.TWAuth.wireAccount(box, SB, USER, NAME, { stayOpen: !FAMILY });
 };
 
 // Shrinks a photo to at most 1600 pixels on its long side before upload, so the free storage lasts.

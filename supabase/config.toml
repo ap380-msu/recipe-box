@@ -4,3 +4,7 @@ project_id = "cehitaajgyozdptczksr"
 [functions.import-recipe]
 # The function checks the family sign-in itself (newer Supabase sign-in keys don't pass the built-in check).
 verify_jwt = false
+
+[functions.password-login]
+# Signs people in with a username, so they aren't signed in yet when they call it.
+verify_jwt = false
