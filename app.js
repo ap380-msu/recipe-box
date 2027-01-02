@@ -563,7 +563,7 @@ const buildSbAdd = form => {
     $("addsend").disabled = false;
   });
 };
-// ---------- Quick add: the recipe reader turns a card photo or a link into a recipe ----------
+// ---------- Quick add: the recipe reader turns a card photo, a link or a saved PDF into a recipe ----------
 // Runs in Supabase (supabase/functions/import-recipe). Family only; shows once supabase/4-import.sql has run.
 const importReady = () => RECIPES.some(x => x.db && "needs_check" in x.db);
 const callReader = async body => {
@@ -593,6 +593,18 @@ const wireQuickAdd = () => {
       quickBusy(false, (e.message || String(e)));
     }
     quickBusy(false, $("qa_msg").textContent);
+  };
+  // A recipe page saved as a PDF (Safari: Share, then Print or Save to Files), for sites that won't let the reader in.
+  $("qa_pdf").onchange = async () => {
+    const file = $("qa_pdf").files[0]; if (!file) return; $("qa_pdf").value = "";
+    if (file.size > 8 * 1024 * 1024) { quickBusy(false, "That PDF is too big. Try one under 8 MB."); return; }
+    quickBusy(true, "Reading the PDF. This takes about 30 seconds…");
+    try {
+      const data = await new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(String(r.result).replace(/^data:[^,]*,/, "")); r.onerror = () => no(new Error("That file couldn't be opened.")); r.readAsDataURL(file); });
+      const res = await callReader({ kind: "pdf", data });
+      await sbReload(); location.hash = "#" + res.id;
+    } catch (e) { quickBusy(false, e.message || String(e)); return; }
+    quickBusy(false);
   };
   $("qa_linkform").onsubmit = async e => {
     e.preventDefault(); const url = $("qa_url").value.trim(); if (!url) return;

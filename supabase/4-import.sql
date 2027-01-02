@@ -7,7 +7,7 @@ alter table public.recipes add column if not exists needs_check boolean not null
 -- One line per photo or link the reader handles, so the site can keep to a daily limit.
 create table if not exists public.imports (
   id         bigint generated always as identity primary key,
-  kind       text not null,                -- photo or link
+  kind       text not null,                -- photo, link or pdf
   added_by   text,
   created_at timestamptz not null default now()
 );

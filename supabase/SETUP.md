@@ -40,6 +40,8 @@ The Add a recipe page can send a card photo or a recipe link to the recipe reade
 2. **Claude key.** In the Claude Console, make an API key (a workspace with a monthly spend limit is a good idea). In Supabase, open Edge Functions, then Secrets, and add a secret named `ANTHROPIC_API_KEY` with that key. Don't send this key to anyone.
 3. **Deploy access.** In Supabase, open your account menu, Access Tokens, and generate a token. In the recipe-box repo on GitHub, add it as a repository secret named `SUPABASE_ACCESS_TOKEN`. The "Deploy the recipe reader" Action uses it to send the function to Supabase whenever it changes. This token can manage your whole Supabase account, so keep it only there.
 
+**From a PDF** takes a recipe page saved as a PDF, for sites that won't let the reader open a link. On an iPhone in Safari: tap Share, then Print, pinch out on the preview and Share it to Files (or tap Share, Options, PDF, then Save to Files). On the Add page, tap From a PDF and pick it. The PDF goes straight to the reader (8 MB at most) and isn't kept; if the page's address is printed on it, that becomes the recipe's source link.
+
 ## Letting new family members join
 
 Run all of `supabase/5-join.sql` (running it again is safe). The first time, everyone already on the family list becomes an approver. Approvers can make other people approvers on the Family list page; there is always at least one approver left. Someone who signs in but isn't on the list sees an "Ask to join" box; approvers see "people asked to join" on the main page and approve or decline them on the Family list page. To add someone by hand instead, run:
